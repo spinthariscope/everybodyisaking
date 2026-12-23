@@ -8,7 +8,7 @@ const [hostEngine = 'chromium', guestEngine = hostEngine, mode = 'local'] = proc
 assert.ok(['local', 'relay'].includes(mode));
 const relay = mode === 'relay';
 const server = await createGameServer(loadConfig([], { PORT: '0', DEV_CDN: '1' }));
-const browsers = new Map();
+const browsers = [];
 const errors = [];
 const pages = [];
 const game = (page) => (relay ? page.frameLocator('iframe.game-frame') : page);
@@ -16,23 +16,23 @@ const visible = (root, selector, text) =>
   root.locator(selector).filter({ hasText: text }).waitFor({ state: 'visible' });
 
 async function player(engine, name, url) {
-  if (!browsers.has(engine)) {
-    assert.ok(['chromium', 'webkit'].includes(engine));
-    const browser =
-      engine === 'chromium'
-        ? await chromium.launch({
-            executablePath: process.env.CHROMIUM_PATH,
-            args: [
-              '--enable-unsafe-swiftshader',
-              '--disable-background-timer-throttling',
-              '--disable-renderer-backgrounding',
-            ],
-          })
-        : await webkit.launch({ executablePath: process.env.WEBKIT_PATH });
-    browsers.set(engine, browser);
-    console.log(engine, browser.version(), process.platform, process.arch);
-  }
-  const page = await browsers.get(engine).newPage({
+  // Separate browser processes keep one software GPU queue from stalling both players.
+  assert.ok(['chromium', 'webkit'].includes(engine));
+  const browser =
+    engine === 'chromium'
+      ? await chromium.launch({
+          executablePath: process.env.CHROMIUM_PATH,
+          args: [
+            '--enable-unsafe-swiftshader',
+            '--disable-background-timer-throttling',
+            '--disable-renderer-backgrounding',
+            '--disable-backgrounding-occluded-windows',
+          ],
+        })
+      : await webkit.launch({ executablePath: process.env.WEBKIT_PATH });
+  browsers.push(browser);
+  console.log(engine, browser.version(), process.platform, process.arch);
+  const page = await browser.newPage({
     // Exercise both scaling factors without overloading software WebGL on hosted runners.
     viewport: { width: 640, height: 400 },
     deviceScaleFactor: pages.length ? 1.25 : 2,
@@ -121,6 +121,6 @@ try {
   }
   throw error;
 } finally {
-  await Promise.all([...browsers.values()].map((browser) => browser.close()));
+  await Promise.all(browsers.map((browser) => browser.close()));
   await server.close();
 }

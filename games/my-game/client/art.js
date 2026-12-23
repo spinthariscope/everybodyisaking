@@ -89,7 +89,8 @@ function pennant(m, x, y, z, c, size = 1, mark = 0) {
   }
 }
 
-export function scenery(stage) {
+export function scenery(stage, sparse = false) {
+  // Only decorative details vary. Navigation, ground, bridge and troop models are identical.
   const { scene, sun } = stage,
     m = new Model();
   sun.position.set(-30, 50, 20);
@@ -123,7 +124,7 @@ export function scenery(stage) {
   }
   for (const s of [-1, 1]) {
     m.box(0xb78153, 0, -0.91, s * 5.32, 84, 1.8, 0.65);
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < (sparse ? 24 : 55); i++) {
       const x = rand() * 65 - 32;
       if (Math.abs(x) > 2.7)
         m.add(
@@ -139,7 +140,7 @@ export function scenery(stage) {
     }
   }
   m.box(0x31b8ce, 0, -0.64, 0, 85, 0.08, 10);
-  for (let i = 0; i < 160; i++)
+  for (let i = 0; i < (sparse ? 50 : 160); i++)
     m.box(
       pick([0x84e5df, 0x42cbdb, 0xcef6eb]),
       rand() * 68 - 34,
@@ -188,7 +189,7 @@ export function scenery(stage) {
     m.add('cone', pick([0x6f9fba, 0x87a4bb, 0x7899ac]), x, h * 0.5 - 3, z, 22, h, 21);
     m.add('cone', 0xfff9f3, x, h * 0.855 - 2.9, z, 6.48, h * 0.3, 6.4);
   }
-  for (let i = 0; i < 23; i++) {
+  for (let i = 0; i < (sparse ? 8 : 23); i++) {
     const x = rand() * 120 - 60,
       z = -22 - rand() * 33,
       y = 10 + rand() * 17;
@@ -220,7 +221,7 @@ export function scenery(stage) {
     }
   }
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < (sparse ? 18 : 65); i++) {
       const z = rand() * 65 - 34;
       if (Math.abs(z) > 6) tree(s * (16 + rand() * 16), z, 0.75 + rand() * 1.35);
     }
@@ -242,7 +243,7 @@ export function scenery(stage) {
     pennant(m, s * 3.25, 0, 5.6, 0x188e85, 1.36, 2);
     pennant(m, s * 3.25, 0, -5.6, 0x78224b, 1.36, 0);
   }
-  for (let i = 0; i < 1350; i++) {
+  for (let i = 0; i < (sparse ? 135 : 1350); i++) {
     const x = rand() * 40 - 20,
       z = rand() * 52 - 26,
       y = ground(x, z);
@@ -253,7 +254,17 @@ export function scenery(stage) {
     }
     const h = 0.14 + rand() * 0.24;
     for (const a of [-1, 1])
-      m.add('cone', pick([0x5da23c, 0x78af37, 0xc4dd57]), x + a * 0.065, y + h * 0.36, z, 0.09, h, 0.1, -a * 0.34);
+      m.add(
+        'cone',
+        pick([0x5da23c, 0x78af37, 0xc4dd57]),
+        x + a * 0.065,
+        y + h * 0.36,
+        z,
+        0.09,
+        h,
+        0.1,
+        -a * 0.34,
+      );
     if (rand() < 0.28)
       m.add('rock', pick([cream, 0xffb719, 0xff7051, 0xc384eb]), x, y + h * 0.83, z, 0.17, 0.16, 0.17);
   }

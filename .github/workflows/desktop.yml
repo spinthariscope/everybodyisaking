@@ -26,6 +26,8 @@ jobs:
         include:
           - os: windows-latest
             host: chromium
+          - os: macos-26-intel
+            host: chromium
           - os: macos-15
             host: webkit
     steps:

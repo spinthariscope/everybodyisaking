@@ -8,7 +8,7 @@ Everyone gets a crown, a banner, three infantry and two archers. Lead your troop
 
 [Host the game in Friendslop](https://play.friendslop.us/?host=https://github.com/spinthariscope/everybodyisaking/tree/main/games/my-game). Use a current desktop browser with WebGL 2 enabled. Chrome on both computers is a good first test. The host enters a name and room password, clicks **Host this game**, and shares the **room invite** with the other players. Guests open that invite on Mac or Windows. Only one player should create a room. Keep the host tab open until the match ends.
 
-No local installation is needed to join. If the browser reports a WebGL error, check graphics acceleration, relaunch it and try again. If orders are unresponsive, click the view button once to focus the game. Each computer controls its own army and camera.
+No local installation is needed to join. If the browser reports a WebGL error, check graphics acceleration, relaunch it and try again. If orders are unresponsive, click the view button once to focus the game. Each computer controls its own army and camera. On recognized software graphics drivers the game lowers the 3D resolution and draws fewer plants, rocks and clouds. The bridge, terrain, units and controls stay the same.
 
 ## Play in two windows
 

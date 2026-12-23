@@ -17,16 +17,29 @@ export default defineClientGame({
       );
     }
     // Limit the 3D backing buffer on Retina and scaled Windows displays. Keep the HUD at native resolution.
+    // Software WebGL shares CPU time with the room. Leave headroom for input and networking.
+    const gl = stage.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const software =
+      !!info &&
+      /swiftshader|llvmpipe|softpipe|basic render driver/i.test(
+        gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
+      );
+    const pixels = software ? 960 * 540 : 2560 * 1440;
     const resolution = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (!width || !height) return;
-      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((2560 * 1440) / (width * height)));
+      const ratio = Math.min(
+        window.devicePixelRatio || 1,
+        software ? 1 : 2,
+        Math.sqrt(pixels / (width * height)),
+      );
       if (ratio !== stage.renderer.getPixelRatio()) stage.renderer.setPixelRatio(ratio);
     });
     resolution.observe(api.root);
     const { camera, scene } = stage;
     const input = new Input(api, stage.canvas, { pointerLock: false });
-    const sceneryTick = scenery(stage),
+    const sceneryTick = scenery(stage, software),
       units = new Map(),
       sparks = [];
     let state,
@@ -77,7 +90,8 @@ export default defineClientGame({
       }
       const arrow = kind === 'arrow',
         slam = kind === 'slam';
-      if (slam || kind === 'fall') sfx.play(slam ? 'hurt' : 'hit', { volume: 0.36, pitch: slam ? 0.48 : 1.1 });
+      if (slam || kind === 'fall')
+        sfx.play(slam ? 'hurt' : 'hit', { volume: 0.36, pitch: slam ? 0.48 : 1.1 });
       for (let i = 0; i < (arrow ? 1 : slam ? 18 : 7); i++) {
         const mesh = new T.Mesh(
           arrow ? new T.BoxGeometry(0.055, 0.055, 0.77) : new T.OctahedronGeometry(0.14),
