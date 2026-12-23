@@ -4,9 +4,15 @@
 
 Everyone gets a crown, a banner, three infantry and two archers. Lead your troops down the hill, cross the river and drive the bandits away. Choose a decree, then take on the Black Knight. Keep an eye on the size of his horse.
 
+## Mac and Windows cross-play
+
+[Host the game in Friendslop](https://play.friendslop.us/?host=https://github.com/spinthariscope/everybodyisaking/tree/main/games/my-game). Use a current desktop browser with WebGL 2 enabled. Chrome on both computers is a good first test. The host enters a name and room password, clicks **Host this game**, and shares the **room invite** with the other players. Guests open that invite on Mac or Windows. Only one player should create a room. Keep the host tab open until the match ends.
+
+No local installation is needed to join. If the browser reports a WebGL error, check graphics acceleration, relaunch it and try again. If orders are unresponsive, click the view button once to focus the game. Each computer controls its own army and camera.
+
 ## Play in two windows
 
-From the repository root, with Node.js 20 or newer and a WebGL 2 browser, run
+From the repository root on the host, use Node.js 24 and a WebGL 2 browser. On macOS, open Terminal. On Windows, use Command Prompt, or use `npm.cmd` in PowerShell. Run
 
 ```sh
 npm run play -- --game=my-game
@@ -25,7 +31,7 @@ In Windows PowerShell, run
 
 ```powershell
 $env:ALLOWED_HOSTS = "192.168.1.50"
-npm run play -- --host 192.168.1.50 --game=my-game
+npm.cmd run play -- --host 192.168.1.50 --game=my-game
 ```
 
 On macOS or Linux, run
@@ -36,7 +42,7 @@ ALLOWED_HOSTS=192.168.1.50 npm run play -- --host 192.168.1.50 --game=my-game
 
 Each device should open `http://192.168.1.50:8080` using that same substituted address. Allow the port on the host’s private network if your firewall asks. Stop the server with Ctrl+C after playing.
 
-**Over the internet.** In a public Friendslop fork, copy the GitHub URL of this folder ending in `/tree/main/games/my-game`. Paste it into **Host a game from GitHub** on [play.friendslop.us](https://play.friendslop.us). Choose a password, host the game and share the room link with your party. Keep the host tab open for the entire match. Paste the folder link again after pushing an update to pick up the new commit.
+**After an update.** Start a new hosted room from the link above to pick up the latest commit. Existing rooms keep the version they started with.
 
 ## Controls
 
@@ -50,7 +56,8 @@ Each device should open `http://192.168.1.50:8080` using that same substituted a
 | 5 | Retreat at a sprint, then resume following. |
 | Space or left click | Swing at a nearby target. Hold to keep fighting. |
 | E | Fire the catapult on the right bank. Everyone close to the basket can fly. |
-| V or mouse wheel | Toggle chase and tactical views independently. |
+| V or view button | Toggle chase and tactical views independently. |
+| Mouse wheel or two-finger scroll | Scroll down for tactical view and up for chase view. Momentum from one swipe keeps the selected view. |
 | Tab / Enter / Esc | Scores, chat and the multiplayer menu. |
 
 After the bandits fall, use 1–3 or click a decree. Every king chooses separately. Missing the 22-second window grants two infantry. When the Black Knight winds up, get clear of the red circle. If a king falls, stand by the crown for 1.25 seconds. Losing every crown ends a Normal match. In Little Kings, a fallen king returns after four seconds.
@@ -69,7 +76,24 @@ Start with [the kit guide](../../docs/making-a-game.md). Run `npm run dev` from 
 | bot.js | Optional AI ally |
 | tests/greenlands.test.js | Gameplay regression tests |
 
-Run the game tests with `node --test games/my-game/tests/*.test.js` and the kit tests with `npm test`. To try the hosted path locally, start with `DEV_CDN=1 npm start` in a POSIX shell or `$env:DEV_CDN="1"; npm start` in PowerShell. Enter `games/my-game` in the GitHub field.
+Run the game tests with `node --test games/my-game/tests/greenlands.test.js` and the kit tests with `npm test`. To try the hosted path locally, start with `DEV_CDN=1 npm start` in a POSIX shell or `$env:DEV_CDN="1"; npm start` in PowerShell. Enter `games/my-game` in the GitHub field.
+
+## Desktop browser checks
+
+The [two-player check](../../scripts/desktop-test/play.js) starts a temporary local server. Its browser dependencies are separate from the game. Run these commands in macOS Terminal or Windows Command Prompt from the repository root.
+
+```sh
+npm ci
+cd scripts/desktop-test
+npm ci
+npx playwright install chromium --only-shell
+node play.js chromium chromium local
+node play.js chromium chromium relay
+```
+
+On macOS, also run `npx playwright install webkit` and `node play.js webkit chromium relay` in the test directory. The relay check exercises the sandbox and host worker with local game files. Playwright WebKit tests the engine used by Safari. Validate installed Safari and real device input separately.
+
+For a mixed-device test, use one Mac and one Windows PC. Have one king hold position while the other changes view, then cross the bridge and charge together. Both players should see the same battle and the same result. Repeat with the other computer hosting.
 
 ## What this test covers
 

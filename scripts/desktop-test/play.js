@@ -1,0 +1,124 @@
+// Run against a real Friendslop room with two isolated browser profiles.
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+import { loadConfig } from '../../server/config.js';
+import { createGameServer } from '../../server/server.js';
+
+const [hostEngine = 'chromium', guestEngine = hostEngine, mode = 'local'] = process.argv.slice(2);
+assert.ok(['local', 'relay'].includes(mode));
+const relay = mode === 'relay';
+const server = await createGameServer(loadConfig([], { PORT: '0', DEV_CDN: '1' }));
+const browsers = new Map();
+const errors = [];
+const pages = [];
+const game = (page) => (relay ? page.frameLocator('iframe.game-frame') : page);
+const visible = (root, selector, text) =>
+  root.locator(selector).filter({ hasText: text }).waitFor({ state: 'visible' });
+
+async function player(engine, name, url) {
+  if (!browsers.has(engine)) {
+    assert.ok(['chromium', 'webkit'].includes(engine));
+    const browser =
+      engine === 'chromium'
+        ? await chromium.launch({
+            executablePath: process.env.CHROMIUM_PATH,
+            args: [
+              '--enable-unsafe-swiftshader',
+              '--disable-background-timer-throttling',
+              '--disable-renderer-backgrounding',
+            ],
+          })
+        : await webkit.launch({ executablePath: process.env.WEBKIT_PATH });
+    browsers.set(engine, browser);
+    console.log(engine, browser.version(), process.platform, process.arch);
+  }
+  const page = await browsers.get(engine).newPage({
+    viewport: { width: 768, height: 480 },
+    deviceScaleFactor: pages.length ? 1.25 : 2,
+  });
+  pages.push(page);
+  page.setDefaultTimeout(45000);
+  page.on('pageerror', (err) => {
+    console.error(err);
+    errors.push(err.message);
+  });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      console.error(engine, msg.text());
+      if (/WebGLProgram|shader error|context lost/i.test(msg.text())) errors.push(msg.text());
+    }
+  });
+  await page.goto(url);
+  await page.getByPlaceholder('Your name').fill(name);
+  return page;
+}
+
+try {
+  const { port } = await server.listen();
+  const home = 'http://127.0.0.1:' + port + '/';
+  const a = await player(hostEngine, 'Rowan', home + '?game=my-game');
+  if (relay) {
+    await a.locator('form.host-form input[type=text]').fill('games/my-game');
+    await a.locator('form.host-form button[type=submit]').click();
+    await a.locator('.first-look .primary').click();
+  } else {
+    assert.equal(await a.locator('select').inputValue(), 'my-game');
+    await a.locator('button.primary.big').click();
+  }
+  const room = await a.locator('.room-code').innerText();
+  const b = await player(guestEngine, 'Pip', home + '?room=' + room);
+  await b.locator('button.primary.big').click();
+  assert.equal(await b.locator('.room-code').innerText(), room);
+  await a.getByText('Start match', { exact: true }).click();
+  if (relay) await b.locator('.first-look .primary').click();
+
+  for (const p of pages) {
+    const g = game(p);
+    await visible(g, '.roll', '5 troops · Follow');
+    await visible(g, '.royal .tag', p === a ? 'Pip' : 'Rowan');
+    assert.ok(
+      await g.locator('canvas').evaluate((canvas) => {
+        const gl = canvas.getContext('webgl2');
+        return gl && !gl.isContextLost() && gl.drawingBufferWidth >= canvas.clientWidth;
+      }),
+    );
+  }
+  console.log('Both clients loaded the world and the other player.');
+  const host = game(a),
+    guest = game(b);
+  await a.bringToFront();
+  await host.locator('.view').click();
+  await visible(host, '.view', 'Chase view');
+  await a.keyboard.press('v');
+  await visible(host, '.view', 'Tactical view');
+  // Separate by animation frames to reproduce momentum scrolling, including a second event in the same direction.
+  for (const deltaY of [30, 8, -30]) {
+    await host.locator('canvas').evaluate(async (canvas, dy) => {
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true }));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+    }, deltaY);
+    assert.equal(await host.locator('.view span').innerText(), deltaY > 0 ? 'Chase view' : 'Tactical view');
+    assert.equal(await guest.locator('.view span').innerText(), 'Tactical view');
+  }
+  await a.keyboard.press('3');
+  await visible(host, '.roll', '5 troops · Hold');
+  await visible(guest, '.roll', '5 troops · Follow');
+  await guest.locator('.orders button').filter({ hasText: 'Defend' }).click();
+  await visible(guest, '.roll', '5 troops · Defend');
+  await visible(host, '.roll', '5 troops · Hold');
+  console.log('Independent cameras, momentum scrolling, keyboard and button orders passed.');
+  assert.deepEqual(errors, []);
+} catch (error) {
+  for (const page of pages) {
+    console.error(
+      await page
+        .locator('body')
+        .innerText({ timeout: 3000 })
+        .catch(() => 'Browser unavailable'),
+    );
+  }
+  throw error;
+} finally {
+  await Promise.all([...browsers.values()].map((browser) => browser.close()));
+  await server.close();
+}

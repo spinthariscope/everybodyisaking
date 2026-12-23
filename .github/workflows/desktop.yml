@@ -1,0 +1,50 @@
+name: Desktop multiplayer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desktop.yml'
+      - 'games/my-game/**'
+      - 'scripts/desktop-test/**'
+      - 'client/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    name: ${{ matrix.os }} / ${{ matrix.host }} host
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            host: chromium
+          - os: macos-latest
+            host: webkit
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node --test games/my-game/tests/greenlands.test.js
+      - run: npm ci
+        working-directory: scripts/desktop-test
+      - run: npx playwright install chromium --only-shell
+        working-directory: scripts/desktop-test
+      - if: matrix.host == 'webkit'
+        run: npx playwright install webkit
+        working-directory: scripts/desktop-test
+      - name: Two players on a local server
+        run: node scripts/desktop-test/play.js chromium chromium local
+      - name: Two players using the Friendslop relay and local game files
+        run: node scripts/desktop-test/play.js ${{ matrix.host }} chromium relay

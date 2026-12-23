@@ -7,7 +7,23 @@ import { hud } from './hud.js';
 export default defineClientGame({
   mount(api) {
     api.ui.showHint(false);
-    const stage = createStage(api.root, { fov: 53, background: 0x9ce2fa, fog: [28, 94] });
+    let stage;
+    try {
+      stage = createStage(api.root, { fov: 53, background: 0x9ce2fa, fog: [28, 94] });
+    } catch (error) {
+      if (!/WebGL context/i.test(error.message)) throw error;
+      throw new Error(
+        'This game needs WebGL 2. Enable graphics acceleration and restart your browser, or try another browser.',
+      );
+    }
+    // Limit the 3D backing buffer on Retina and scaled Windows displays. Keep the HUD at native resolution.
+    const resolution = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((2560 * 1440) / (width * height)));
+      if (ratio !== stage.renderer.getPixelRatio()) stage.renderer.setPixelRatio(ratio);
+    });
+    resolution.observe(api.root);
     const { camera, scene } = stage;
     const input = new Input(api, stage.canvas, { pointerLock: false });
     const sceneryTick = scenery(stage),
@@ -39,8 +55,9 @@ export default defineClientGame({
       api.send('order', n);
       sfx.play('score', { pitch: n === 1 ? 0.75 : 1.18, volume: 0.55 });
     }
-    const change = () => {
-      high = !high;
+    const change = (next = !high) => {
+      if (high === next) return;
+      high = next;
       ui.showView(high);
     };
     const ui = hud(api, order, change, decree);
@@ -135,7 +152,10 @@ export default defineClientGame({
         input.endFrame();
         return;
       }
-      if (input.pressed('KeyV') || input.consumeWheel()) change();
+      // A single trackpad swipe can emit many wheel events across successive frames.
+      const scroll = input.consumeWheel();
+      if (input.pressed('KeyV')) change();
+      else if (scroll && !input.blocked) change(scroll > 0);
       if (input.pressed('KeyE') && !api.spectating) api.send('launch');
       for (let i = 0; i < 5; i++)
         if (input.pressed('Digit' + (i + 1)) || input.pressed('Numpad' + (i + 1))) order(i);
@@ -233,6 +253,7 @@ export default defineClientGame({
     return {
       destroy() {
         stop();
+        resolution.disconnect();
         input.destroy();
         for (const f of units.values()) dispose(f);
         for (const p of sparks) p.mesh.material.dispose();
