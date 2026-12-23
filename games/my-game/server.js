@@ -1,5 +1,5 @@
 import { defineGame, clamp, isNum } from '../../server/kit/index.js';
-import { orders, wet, catapult, distance, span } from './shared/field.js';
+import { kingSpeed, orders, wet, catapult, distance, span } from './shared/field.js';
 
 const rnd = (x) => Math.round(x * 100) / 100;
 const point = ({ x, z }) => ({ x, z });
@@ -221,7 +221,7 @@ export default defineGame({
         return;
       }
       if (k.y > 0 || ctx.time > s.until) return;
-      stepTo(k, { x: k.x + input.x, z: k.z + input.z }, 6.7, dt, false);
+      stepTo(k, { x: k.x + input.x, z: k.z + input.z }, kingSpeed, dt, false);
       if (input.attack && k.ready <= ctx.time) {
         const v = nearest(k, enemies);
         if (v && distance(k, v) < 3.1) attack(k, v, s.bonus === 2 ? 32 : 21, 0.48, v.kind === 'boss' ? 0 : 3.5);

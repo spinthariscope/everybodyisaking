@@ -126,12 +126,21 @@ try {
       ];
     });
     console.log(p === a ? 'Host' : 'Guest', 'WebGL buffer, layout width and driver', size);
-    assert.ok(size && size[0] >= size[2] && size[1] > 0);
+    // Auto can reduce the backing buffer to 70% on slow machines.
+    assert.ok(size && size[0] >= Math.floor(size[2] * 0.7) && size[1] > 0);
+    await visible(g, '.perf strong', /[1-9]\d* FPS/);
+    await visible(g, '.perf', /\d+ ms/);
   }
   console.log('Both clients loaded the world and the other player.');
   const host = game(a),
     guest = game(b);
   await a.bringToFront();
+  await host.locator('.perf').click();
+  await visible(host, '.perf', 'Fast');
+  await visible(guest, '.perf', 'Auto');
+  await a.keyboard.press('f');
+  await visible(host, '.perf', 'Auto');
+  console.log('FPS, ping and independent graphics modes passed.');
   await host.locator('.view').click();
   await visible(host, '.view', 'Chase view');
   await a.keyboard.press('v');

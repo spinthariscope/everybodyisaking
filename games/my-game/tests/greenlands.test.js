@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import game from '../server.js';
 import bot from '../bot.js';
+import { movementPreview } from '../client/motion.js';
 
 function room(n = 1, gentle = false) {
   const ctx = {
@@ -139,4 +140,25 @@ test('a missed decree gives two soldiers and cannot be claimed twice', () => {
   send(0, 'decree', 1);
   assert.equal(tick().units.filter((u) => u[1] === 0).length, before + 2);
   assert.equal(ctx.state.crowns[0][3], 1);
+});
+
+test('movement preview responds before the next snapshot and yields to the server on release', () => {
+  const preview = movementPreview();
+  preview.set(0, -1, 100);
+  assert.ok(preview.predict(0, 18, 116, 90, 50).z < 18);
+  preview.set(0, 0, 120);
+  const stopped = preview.predict(0, 18, 140, 120, 50);
+  assert.ok(Math.abs(stopped.z - (18 - 0.02 * 6.7)) < 0.001);
+  assert.deepEqual(preview.predict(1, 17, 250, 240, 50), { x: 1, z: 17 });
+});
+
+test('movement preview limits lag, diagonals, water speed and map edges', () => {
+  const preview = movementPreview();
+  preview.set(1, 1, 0);
+  const p = preview.predict(0, 0, 500, 490, 800);
+  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 6.7 * 0.14) < 0.001);
+  assert.deepEqual(preview.predict(0, 0, 500, 200, 0), { x: 0, z: 0 });
+  assert.deepEqual(preview.predict(14, 26, 510, 490, 80), { x: 14, z: 26 });
+  preview.set(0, -1, 600);
+  assert.ok(Math.abs(preview.predict(5, 0, 700, 700, 100).z + 0.67 * 0.42) < 0.001);
 });

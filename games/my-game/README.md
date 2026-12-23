@@ -44,6 +44,12 @@ Each device should open `http://192.168.1.50:8080` using that same substituted a
 
 **After an update.** Start a new hosted room from the link above to pick up the latest commit. Existing rooms keep the version they started with.
 
+## Checking choppy play
+
+The top-right counter shows the frames drawn per second and network round-trip time in milliseconds. The ping measures the connection to the server or relay. A guest's full delay also includes the host and the simulation. **CPU** means the browser reported a software graphics driver.
+
+Click the counter or press **F** to switch between **Auto** and **Fast** on your computer. Auto adjusts 3D resolution as performance changes. Fast uses a smaller fixed drawing buffer. The interface stays sharp in both modes. Hover over the counter to check the current buffer size. Compare the readings after a few seconds at the same spot on the hill, then again in combat.
+
 ## Controls
 
 | Key | Action |
@@ -56,6 +62,7 @@ Each device should open `http://192.168.1.50:8080` using that same substituted a
 | 5 | Retreat at a sprint, then resume following. |
 | Space or left click | Swing at a nearby target. Hold to keep fighting. |
 | E | Fire the catapult on the right bank. Everyone close to the basket can fly. |
+| F or FPS counter | Switch between Auto and Fast graphics. |
 | V or view button | Toggle chase and tactical views independently. |
 | Mouse wheel or two-finger scroll | Scroll down for tactical view and up for chase view. Momentum from one swipe keeps the selected view. |
 | Tab / Enter / Esc | Scores, chat and the multiplayer menu. |

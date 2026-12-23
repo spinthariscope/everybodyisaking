@@ -40,6 +40,9 @@ const css = `
 .royal .mission .meter{width:100%;height:6px;margin:6px 0 0}
 .royal .mission .meter div {background:#ff6565}
 .royal .view{right:20px;top:20px}
+.royal .perf{position:absolute;right:20px;top:73px;display:flex;gap:9px;align-items:center;padding:7px 11px;font-size:12px;font-variant-numeric:tabular-nums;border-radius:10px}
+.royal .perf strong{color:var(--gold)}
+.royal .perf span:last-child{color:#92ead0}
 .royal .orders {bottom:48px;display:flex;gap:7px;white-space:nowrap}
 .royal .orders button,.royal .view{display:flex;align-items:center;gap:7px}
 .royal .orders button{padding:9px 11px}
@@ -56,6 +59,7 @@ const css = `
 .royal .result .title{font-size:30px;color:var(--gold);margin:7px 0 13px}
 .royal .tag {position:absolute;left:0;top:0;translate:-50% -100%;background:var(--ink);font-weight:800;padding:3px 8px;border-radius:9px;white-space:nowrap;border-bottom:3px solid var(--banner);font-size:13px;max-width:168px;text-overflow:ellipsis;overflow:hidden}
 @media(max-width:850px),(max-height:550px){
+ .royal .perf{top:48px;right:6px;scale:.85;transform-origin:right top}
  .royal .crest{left:6px;top:6px;scale:.8;transform-origin:left top}
  .royal .view{top:6px;right:6px;scale:.8;transform-origin:right top}
  .royal .mission{top:6px;scale:.8;transform-origin:center top}
@@ -65,10 +69,10 @@ const css = `
  .royal .guide{font-size:12px;bottom:8px}
  .royal .cue{bottom:82px;font-size:13px}
 }
-@media(max-width:580px){.royal .view{top:76px}.royal .mission{left:auto;right:4px;translate:0;transform-origin:right top;scale:.64}.royal .crest{scale:.66}.royal .orders{scale:.78}.royal .guide{font-size:10px}}
+@media(max-width:580px){.royal .perf{top:118px}.royal .view{top:76px}.royal .mission{left:auto;right:4px;translate:0;transform-origin:right top;scale:.64}.royal .crest{scale:.66}.royal .orders{scale:.78}.royal .guide{font-size:10px}}
 `;
 
-export function hud(api, sendOrder, changeView, decree) {
+export function hud(api, sendOrder, changeView, decree, toggleQuality) {
   const shield = h('div.shield', icon(5)),
     name = h('div.name'),
     hp = h('div'),
@@ -106,9 +110,31 @@ export function hud(api, sendOrder, changeView, decree) {
         ['Sharp swords', 'Everyone hits 50% harder'],
         ['Thick armor', 'Heal and add 50% health'],
       ].map(([t, b], i) =>
-        h('button.interactive', { onclick: () => decree(i + 1) }, h('kbd', String(i + 1)), ' ' + t, h('small', b)),
+        h(
+          'button.interactive',
+          { onclick: () => decree(i + 1) },
+          h('kbd', String(i + 1)),
+          ' ' + t,
+          h('small', b),
+        ),
       ),
     ),
+  );
+  const fps = h('strong', '– FPS'),
+    ping = h('span', '– ms'),
+    quality = h('span', 'Auto');
+  const perf = h(
+    'button.perf.interactive',
+    {
+      title: 'F · Switch between Auto and Fast graphics',
+      onclick(e) {
+        e.currentTarget.blur();
+        toggleQuality();
+      },
+    },
+    fps,
+    ping,
+    quality,
   );
   const panel = h(
     'div.royal',
@@ -126,6 +152,7 @@ export function hud(api, sendOrder, changeView, decree) {
       h('kbd', 'V'),
       mode,
     ),
+    perf,
     h('div.orders', btns),
     h(
       'div.guide',
@@ -145,6 +172,13 @@ export function hud(api, sendOrder, changeView, decree) {
   };
   return {
     panel,
+    performance(value, fast, software, width, height) {
+      put(fps, (value ?? '–') + ' FPS');
+      put(ping, Math.round(api.rtt()) + ' ms');
+      put(quality, (fast ? 'Fast' : 'Auto') + (software ? ' · CPU' : ''));
+      perf.title =
+        width + ' × ' + height + ' · Network ping · F to switch to ' + (fast ? 'Auto' : 'Fast') + ' graphics';
+    },
     showView(high) {
       put(mode, high ? 'Chase view' : 'Tactical view');
     },

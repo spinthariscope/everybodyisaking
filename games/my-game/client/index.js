@@ -1,47 +1,24 @@
 import { defineClientGame, Input, sfx, h, lerp, lerpAngle } from '/client/kit/index.js';
-import { THREE as T, createStage, loop } from '/client/kit/three.js';
+import { THREE as T, loop } from '/client/kit/three.js';
 import { height, kingdoms } from '../shared/field.js';
 import { figure, scenery } from './art.js';
+import { movementPreview } from './motion.js';
+import { display } from './display.js';
 import { hud } from './hud.js';
 
 export default defineClientGame({
   mount(api) {
     api.ui.showHint(false);
-    let stage;
-    try {
-      stage = createStage(api.root, { fov: 53, background: 0x9ce2fa, fog: [28, 94] });
-    } catch (error) {
-      if (!/WebGL context/i.test(error.message)) throw error;
-      throw new Error(
-        'This game needs WebGL 2. Enable graphics acceleration and restart your browser, or try another browser.',
-      );
-    }
-    // Limit the 3D backing buffer on Retina and scaled Windows displays. Keep the HUD at native resolution.
-    // Software WebGL shares CPU time with the room. Leave headroom for input and networking.
-    const gl = stage.renderer.getContext();
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const software =
-      !!info &&
-      /swiftshader|llvmpipe|softpipe|basic render driver/i.test(
-        gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
-      );
-    const pixels = software ? 960 * 540 : 2560 * 1440;
-    const resolution = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      if (!width || !height) return;
-      const ratio = Math.min(
-        window.devicePixelRatio || 1,
-        software ? 1 : 2,
-        Math.sqrt(pixels / (width * height)),
-      );
-      if (ratio !== stage.renderer.getPixelRatio()) stage.renderer.setPixelRatio(ratio);
-    });
-    resolution.observe(api.root);
+    const stage = display(api.root, (...stats) => ui.performance(...stats));
+    const software = stage.software;
+    const gl = stage.canvas.getContext('webgl2');
     const { camera, scene } = stage;
     const input = new Input(api, stage.canvas, { pointerLock: false });
     const sceneryTick = scenery(stage, software),
       units = new Map(),
       sparks = [];
+    const preview = movementPreview();
+    let received = 0;
     let state,
       own,
       key,
@@ -73,7 +50,7 @@ export default defineClientGame({
       high = next;
       ui.showView(high);
     };
-    const ui = hud(api, order, change, decree);
+    const ui = hud(api, order, change, decree, stage.toggle);
     function dispose(f) {
       f.tag?.remove();
       f.dispose();
@@ -114,6 +91,7 @@ export default defineClientGame({
       }
     }
     api.on('state', (s) => {
+      received = performance.now();
       state = s;
       // The relay can deliver another king's state while this client is still joining.
       own = api.spectating ? s.crowns[0] : s.crowns.find((c) => c[0] === api.me);
@@ -144,7 +122,8 @@ export default defineClientGame({
         }
         if (f.tag) {
           const player = s.crowns.find((c) => c[1] === slot);
-          f.tag.textContent = u[7] ? (api.player(player?.[0])?.name ?? kingdoms[slot][0]) : 'Rescue!';
+          const label = u[7] ? (api.player(player?.[0])?.name ?? kingdoms[slot][0]) : 'Rescue!';
+          if (f.tag.textContent !== label) f.tag.textContent = label;
         }
         if (f.data && u[10] && !f.data[10] && id === key[0]) sfx.play('hurt', { volume: 0.4 });
         f.data = u;
@@ -162,6 +141,27 @@ export default defineClientGame({
       sfx.play(r.text.includes('free') ? 'score' : 'die');
     });
 
+    // Send movement edges between draws. Keep the original heartbeat while held.
+    function sendControls(time) {
+      if (!key || api.spectating || done) return;
+      const { x, z } = input.axes();
+      const attack = input.down('Space') || input.mouseDown() || input.pressed('Space') || input.clicked();
+      const signature = [x, z, attack].join(',');
+      if (signature === previous && time - last <= 120) return;
+      api.send('input', { x, z: -z, attack });
+      preview.set(x, -z, time);
+      previous = signature;
+      last = time;
+    }
+    const controls = new AbortController();
+    function updateControls(event) {
+      if (!event.repeat) sendControls(performance.now());
+    }
+    for (const event of ['keydown', 'keyup', 'blur', 'mouseup']) {
+      window.addEventListener(event, updateControls, { signal: controls.signal });
+    }
+    stage.canvas.addEventListener('mousedown', updateControls, { signal: controls.signal });
+
     const projected = new T.Vector3(),
       normal = new T.Vector3(),
       axis = new T.Vector3(0, 0, 1);
@@ -171,6 +171,8 @@ export default defineClientGame({
         input.endFrame();
         return;
       }
+      stage.sample(performance.now());
+      if (input.pressed('KeyF')) stage.toggle();
       // A single trackpad swipe can emit many wheel events across successive frames.
       const scroll = input.consumeWheel();
       if (input.pressed('KeyV')) change();
@@ -178,22 +180,23 @@ export default defineClientGame({
       if (input.pressed('KeyE') && !api.spectating) api.send('launch');
       for (let i = 0; i < 5; i++)
         if (input.pressed('Digit' + (i + 1)) || input.pressed('Numpad' + (i + 1))) order(i);
-      const axes = input.axes(),
-        attack = input.down('Space') || input.mouseDown() || input.pressed('Space') || input.clicked();
-      const signature = [axes.x, axes.z, attack].join(',');
-      if (!api.spectating && !done && (signature !== previous || now - last > 0.12)) {
-        api.send('input', { x: axes.x, z: -axes.z, attack });
-        last = now;
-        previous = signature;
-      }
+      const time = performance.now();
+      sendControls(time);
       input.endFrame();
       const t = 1 - Math.exp(-dt * 18);
       for (const f of units.values()) {
         const [, slot, kind, x, z, air, a, hp, , swing, hurt, wind] = f.data;
         const run = Math.hypot(f.x - x, f.z - z) > 0.085 && hp && air < 0.01;
         f.gait = run ? f.gait + dt * 14 : 0;
-        f.x = lerp(f.x, x, t);
-        f.z = lerp(f.z, z, t);
+        if (f.data === key && !api.spectating && hp && !air && !done) {
+          const next = preview.predict(x, z, time, received, api.rtt());
+          const follow = 1 - Math.exp(-dt * 40);
+          f.x = lerp(f.x, next.x, follow);
+          f.z = lerp(f.z, next.z, follow);
+        } else {
+          f.x = lerp(f.x, x, t);
+          f.z = lerp(f.z, z, t);
+        }
         f.air = lerp(f.air, air, t);
         f.angle = lerpAngle(f.angle, a, t);
         const y = height(f.x, f.z);
@@ -246,7 +249,7 @@ export default defineClientGame({
       if (!self) return;
       const target = new T.Vector3(self.x, height(self.x, self.z) + self.air * 0.72, self.z);
       if (!anchor) anchor = target.clone();
-      anchor.lerp(target, 1 - Math.exp(-dt * 12));
+      anchor.lerp(target, 1 - Math.exp(-dt * 24));
       zoom = lerp(zoom, high ? 1 : 0, 1 - Math.exp(-dt * 6));
       const { x, y, z } = anchor;
       camera.position.set(x, y + 5.95 + zoom * 14, z + 13.45 - zoom * 2.85);
@@ -260,9 +263,9 @@ export default defineClientGame({
           f.tag.hidden = projected.z > 1 || Math.abs(projected.x) > 1 || projected.y > 0.75;
           f.tag.style.transform =
             'translate(' +
-            ((projected.x + 1) * stage.canvas.clientWidth) / 2 +
+            ((projected.x + 1) * stage.width) / 2 +
             'px,' +
-            ((1 - projected.y) * stage.canvas.clientHeight) / 2 +
+            ((1 - projected.y) * stage.height) / 2 +
             'px)';
         }
       launched = Math.max(0, launched - dt * 1.55);
@@ -279,7 +282,7 @@ export default defineClientGame({
       destroy() {
         stop();
         if (pendingFrame) gl.deleteSync(pendingFrame);
-        resolution.disconnect();
+        controls.abort();
         input.destroy();
         for (const f of units.values()) dispose(f);
         for (const p of sparks) p.mesh.material.dispose();

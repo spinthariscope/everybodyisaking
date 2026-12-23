@@ -12,6 +12,7 @@ const shapes = {
   drum: new T.CylinderGeometry(0.5, 0.5, 1, 10),
   cap: new T.CylinderGeometry(0.36, 0.5, 1, 8),
   gem: new T.OctahedronGeometry(0.5),
+  blade: new T.ConeGeometry(0.5, 1, 3, 1, true),
 };
 const tint = new T.Color();
 export function group(parent, x = 0, y = 0, z = 0) {
@@ -249,13 +250,13 @@ export function scenery(stage, sparse = false) {
       y = ground(x, z);
     if (Math.abs(z) < 5.2) continue;
     if (Math.abs(x) < 3.8) {
-      m.add('rock', 0xd6a561, x, y + 0.025, z, 0.08 + rand() * 0.32, 0.065, 0.16);
+      m.add('gem', 0xd6a561, x, y + 0.025, z, 0.08 + rand() * 0.32, 0.065, 0.16);
       continue;
     }
     const h = 0.14 + rand() * 0.24;
     for (const a of [-1, 1])
       m.add(
-        'cone',
+        'blade',
         pick([0x5da23c, 0x78af37, 0xc4dd57]),
         x + a * 0.065,
         y + h * 0.36,
@@ -266,7 +267,7 @@ export function scenery(stage, sparse = false) {
         -a * 0.34,
       );
     if (rand() < 0.28)
-      m.add('rock', pick([cream, 0xffb719, 0xff7051, 0xc384eb]), x, y + h * 0.83, z, 0.17, 0.16, 0.17);
+      m.add('gem', pick([cream, 0xffb719, 0xff7051, 0xc384eb]), x, y + h * 0.83, z, 0.17, 0.16, 0.17);
   }
   for (let i = 0; i < 8; i++) {
     const x = (i % 2 ? 1 : -1) * (9 + rand() * 5),
@@ -333,7 +334,29 @@ export function scenery(stage, sparse = false) {
   arm.box(0xe1a561, 0, 0.15, 1.55, 1.44, 0.35, 1.1);
   arm.box(dark, 0, 0, -1.42, 1.2, 1, 0.75);
   const lever = arm.build(scene, x, y + 1.72, z);
-  m.build(scene);
+  // The landscape never rotates. Bake the two fixed lights once per flat face
+  // instead of evaluating them on every pixel of the hills, castle and trees.
+  const landscape = m.build(scene);
+  const { color, normal } = landscape.geometry.attributes;
+  const direction = sun.position.clone().normalize();
+  const light = new T.Color(),
+    n = new T.Vector3();
+  for (let i = 0; i < normal.count; i += 3) {
+    n.fromBufferAttribute(normal, i);
+    light
+      .copy(hemi.groundColor)
+      .lerp(hemi.color, n.y * 0.5 + 0.5)
+      .multiplyScalar(hemi.intensity);
+    const direct = Math.max(0, n.dot(direction)) * sun.intensity;
+    light.r += sun.color.r * direct;
+    light.g += sun.color.g * direct;
+    light.b += sun.color.b * direct;
+    light.multiplyScalar(1 / Math.PI);
+    for (let j = i; j < i + 3; j++)
+      color.setXYZ(j, color.getX(j) * light.r, color.getY(j) * light.g, color.getZ(j) * light.b);
+  }
+  landscape.geometry.deleteAttribute('normal');
+  landscape.material = new T.MeshBasicMaterial({ vertexColors: true });
   return (time, launch) => {
     rotor.rotation.z = time * 0.42;
     lever.rotation.x = 0.49 - 1.65 * launch;
