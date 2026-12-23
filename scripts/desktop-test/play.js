@@ -23,6 +23,9 @@ async function player(engine, name, url) {
     (windows && engine === 'chromium' && browsers.find((b) => b.browserType() === chromium)) ||
     (engine === 'chromium'
       ? await chromium.launch({
+          // The standalone headless shell forces SwiftShader on Windows. Use the full browser there.
+          channel: windows ? 'chromium' : undefined,
+          ignoreDefaultArgs: windows ? ['--enable-unsafe-swiftshader'] : undefined,
           executablePath: process.env.CHROMIUM_PATH,
           args: [
             ...(windows ? ['--use-gl=angle', '--use-angle=warp'] : ['--enable-unsafe-swiftshader']),
@@ -41,7 +44,12 @@ async function player(engine, name, url) {
   });
   pages.push(page);
   page.on('crash', () => console.error(name, 'page crashed'));
-  page.on('websocket', (ws) => ws.on('close', () => console.log(name, 'socket closed')));
+  page.on('websocket', (ws) =>
+    ws.on('close', () => {
+      console.log(name, 'socket closed');
+      errors.push(name + ' lost the connection');
+    }),
+  );
   page.setDefaultTimeout(90000);
   page.on('pageerror', (err) => {
     console.error(err);

@@ -41,7 +41,11 @@ jobs:
       - run: node --test games/my-game/tests/greenlands.test.js
       - run: npm ci
         working-directory: scripts/desktop-test
-      - run: npx playwright install chromium --only-shell
+      - if: runner.os == 'Windows'
+        run: npx playwright install chromium --no-shell
+        working-directory: scripts/desktop-test
+      - if: runner.os != 'Windows'
+        run: npx playwright install chromium --only-shell
         working-directory: scripts/desktop-test
       - if: matrix.host == 'webkit'
         run: npx playwright install webkit

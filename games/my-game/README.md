@@ -86,7 +86,7 @@ The [two-player check](../../scripts/desktop-test/play.js) starts a temporary lo
 npm ci
 cd scripts/desktop-test
 npm ci
-npx playwright install chromium --only-shell
+npx playwright install chromium
 node play.js chromium chromium local
 node play.js chromium chromium relay
 ```
