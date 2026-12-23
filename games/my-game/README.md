@@ -86,12 +86,14 @@ The [two-player check](../../scripts/desktop-test/play.js) starts a temporary lo
 npm ci
 cd scripts/desktop-test
 npm ci
-npx playwright install chromium
+npx playwright install chromium --only-shell
 node play.js chromium chromium local
 node play.js chromium chromium relay
 ```
 
 On macOS, also run `npx playwright install webkit` and `node play.js webkit chromium relay` in the test directory. The relay check exercises the sandbox and host worker with local game files. Playwright WebKit tests the engine used by Safari. Validate installed Safari and real device input separately.
+
+The Windows GitHub runner uses software graphics and limits browser animation callbacks to two per second so two clients can share the VM. It checks controls, WebGL and connectivity at that rate. Local runs and the game itself have no such limit. Use real hardware to evaluate smoothness.
 
 For a mixed-device test, use one Mac and one Windows PC. Have one king hold position while the other changes view, then cross the bridge and charge together. Both players should see the same battle and the same result. Repeat with the other computer hosting.
 

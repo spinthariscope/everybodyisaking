@@ -23,12 +23,9 @@ async function player(engine, name, url) {
     (windows && engine === 'chromium' && browsers.find((b) => b.browserType() === chromium)) ||
     (engine === 'chromium'
       ? await chromium.launch({
-          // The standalone headless shell forces SwiftShader on Windows. Use the full browser there.
-          channel: windows ? 'chromium' : undefined,
-          ignoreDefaultArgs: windows ? ['--enable-unsafe-swiftshader'] : undefined,
           executablePath: process.env.CHROMIUM_PATH,
           args: [
-            ...(windows ? ['--use-gl=angle', '--use-angle=warp'] : ['--enable-unsafe-swiftshader']),
+            '--enable-unsafe-swiftshader',
             '--disable-background-timer-throttling',
             '--disable-renderer-backgrounding',
             '--disable-backgrounding-occluded-windows',
@@ -61,6 +58,33 @@ async function player(engine, name, url) {
       if (/WebGLProgram|shader error|context lost/i.test(msg.text())) errors.push(msg.text());
     }
   });
+  // Two CPU-rendered windows can starve networking on the Windows VM. Limit display
+  // callbacks there only. The server, worker, WebSockets and all timers run in real time.
+  if (windows && process.env.GITHUB_ACTIONS === 'true') {
+    console.log('Windows CI display capped at two frames per second');
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      const cancel = window.cancelAnimationFrame.bind(window);
+      const pending = new Map();
+      let sequence = 0;
+      window.requestAnimationFrame = (callback) => {
+        const id = ++sequence;
+        const timer = setTimeout(() => {
+          const frame = raf((now) => {
+            pending.delete(id);
+            callback(now);
+          });
+          pending.set(id, () => cancel(frame));
+        }, 500);
+        pending.set(id, () => clearTimeout(timer));
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => {
+        pending.get(id)?.();
+        pending.delete(id);
+      };
+    });
+  }
   await page.goto(url);
   await page.getByPlaceholder('Your name').fill(name);
   return page;
