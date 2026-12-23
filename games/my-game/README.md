@@ -1,0 +1,78 @@
+# Everybody Is a King
+
+**The Greenlands • First playable • 1–4 players**
+
+Everyone gets a crown, a banner, three infantry and two archers. Lead your troops down the hill, cross the river and drive the bandits away. Choose a decree, then take on the Black Knight. Keep an eye on the size of his horse.
+
+## Play in two windows
+
+From the repository root, with Node.js 20 or newer and a WebGL 2 browser, run
+
+```sh
+npm run play -- --game=my-game
+```
+
+1. At [localhost:8080](http://localhost:8080/?game=my-game), choose **Everybody Is a King**. Enter a name and create a room. Enable **Little Kings** for half damage and automatic crown recovery.
+2. Open the invite link in a second window, or enter the six-character room code under **Join room**. Use a different name. Each player gets their own camera. Only the focused window takes keyboard input. For simultaneous play, use separate computers.
+3. Have the host press **Start match**. You can also start alone or add a bot in the lobby. All bots use the same tactics in this build.
+4. Walk down the hill together. Try sending the first squad charging across the bridge while the second hangs back. Next round, send both together. Compare which soldiers get through.
+
+## Play on separate computers
+
+**Same home network.** On the host, use the host computer's LAN address in place of 192.168.1.50 below. This opens the server on that interface. Use a room password and share the LAN link only with your group.
+
+In Windows PowerShell, run
+
+```powershell
+$env:ALLOWED_HOSTS = "192.168.1.50"
+npm run play -- --host 192.168.1.50 --game=my-game
+```
+
+On macOS or Linux, run
+
+```sh
+ALLOWED_HOSTS=192.168.1.50 npm run play -- --host 192.168.1.50 --game=my-game
+```
+
+Each device should open `http://192.168.1.50:8080` using that same substituted address. Allow the port on the host’s private network if your firewall asks. Stop the server with Ctrl+C after playing.
+
+**Over the internet.** In a public Friendslop fork, copy the GitHub URL of this folder ending in `/tree/main/games/my-game`. Paste it into **Host a game from GitHub** on [play.friendslop.us](https://play.friendslop.us). Choose a password, host the game and share the room link with your party. Keep the host tab open for the entire match. Paste the folder link again after pushing an update to pick up the new commit.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD or arrows | Move. W heads toward the castle. Walk out of the river to swim ashore. |
+| 1 | Follow. Troops form up behind you and engage nearby threats. |
+| 2 | Charge. Attack the nearest enemy, even on the far bank. |
+| 3 | Hold the current position. |
+| 4 | Defend in a ring around the king. |
+| 5 | Retreat at a sprint, then resume following. |
+| Space or left click | Swing at a nearby target. Hold to keep fighting. |
+| E | Fire the catapult on the right bank. Everyone close to the basket can fly. |
+| V or mouse wheel | Toggle chase and tactical views independently. |
+| Tab / Enter / Esc | Scores, chat and the multiplayer menu. |
+
+After the bandits fall, use 1–3 or click a decree. Every king chooses separately. Missing the 22-second window grants two infantry. When the Black Knight winds up, get clear of the red circle. If a king falls, stand by the crown for 1.25 seconds. Losing every crown ends a Normal match. In Little Kings, a fallen king returns after four seconds.
+
+## Develop
+
+Start with [the kit guide](../../docs/making-a-game.md). Run `npm run dev` from the repository root, then reload the browser after client changes. The prototype adds no runtime dependencies.
+
+| File | Change here |
+| --- | --- |
+| server.js | Authoritative movement, squads, combat, rescues, upgrades, win and loss conditions |
+| shared/field.js | Terrain, colors, river and catapult coordinates |
+| client/art.js | Procedural low-poly models and landscape |
+| client/index.js | Camera, interpolation, controls, effects and sound |
+| client/hud.js | Orders, objectives, decrees and results |
+| bot.js | Optional AI ally |
+| tests/greenlands.test.js | Gameplay regression tests |
+
+Run the game tests with `node --test games/my-game/tests/*.test.js` and the kit tests with `npm test`. To try the hosted path locally, start with `DEV_CDN=1 npm start` in a POSIX shell or `$env:DEV_CDN="1"; npm start` in PowerShell. Enter `games/my-game` in the GitHub field.
+
+## What this test covers
+
+This is one short, fixed encounter. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, shops, campaign saves and shared-screen play are outside this build.
+
+The next test is whether a child can identify their own troops after the two armies cross. If that works, try larger armies and measure frame time and snapshot size on the slowest device before building more regions. The current collision pass compares every pair of units. The link-hosted version also depends on one player's browser staying connected.

@@ -1,0 +1,481 @@
+import { THREE as T } from '/client/kit/three.js';
+import { kingdoms, ground, height, span, catapult } from '../shared/field.js';
+
+const gold = 0xffc338,
+  oak = 0x925332,
+  dark = 0x392941,
+  cream = 0xfff1c5;
+const shapes = {
+  box: new T.BoxGeometry(),
+  rock: new T.DodecahedronGeometry(0.5),
+  cone: new T.ConeGeometry(0.5, 1, 8),
+  drum: new T.CylinderGeometry(0.5, 0.5, 1, 10),
+  cap: new T.CylinderGeometry(0.36, 0.5, 1, 8),
+  gem: new T.OctahedronGeometry(0.5),
+};
+const tint = new T.Color();
+export function group(parent, x = 0, y = 0, z = 0) {
+  const o = new T.Group();
+  o.position.set(x, y, z);
+  parent.add(o);
+  return o;
+}
+// Batch all rigid details of a model into one vertex-colored mesh.
+class Model {
+  constructor() {
+    this.pos = [];
+    this.rgb = [];
+  }
+  add(shape, color, x, y, z, w, h, d, rz = 0, rx = 0, ry = 0) {
+    const g = shapes[shape],
+      p = g.attributes.position;
+    tint.set(color);
+    const mat = new T.Matrix4()
+      .makeRotationFromEuler(new T.Euler(rx, ry, rz))
+      .scale(new T.Vector3(w, h, d))
+      .setPosition(x, y, z);
+    const v = new T.Vector3();
+    for (let i = 0; i < (g.index?.count ?? p.count); i++) {
+      v.fromBufferAttribute(p, g.index ? g.index.getX(i) : i).applyMatrix4(mat);
+      this.pos.push(v.x, v.y, v.z);
+      this.rgb.push(tint.r, tint.g, tint.b);
+    }
+  }
+  box(...args) {
+    this.add('box', ...args);
+  }
+  build(parent, x = 0, y = 0, z = 0) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3));
+    g.computeVertexNormals();
+    const mesh = new T.Mesh(g, colors);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+}
+const colors = new T.MeshLambertMaterial({ flatShading: true, vertexColors: true });
+
+function pennant(m, x, y, z, c, size = 1, mark = 0) {
+  m.box(oak, x, y + 1.45 * size, z, 0.068 * size, 3 * size, 0.068 * size);
+  m.add('gem', gold, x, y + 3 * size, z, 0.21 * size, 0.34 * size, 0.21 * size);
+  const cx = x + 0.48 * size,
+    cy = y + 2.39 * size;
+  m.box(gold, cx, y + 2.84 * size, z, 1.11 * size, 0.07 * size, 0.07 * size);
+  m.box(c, cx, cy, z, 0.92 * size, 0.86 * size, 0.052 * size);
+  m.box(c, cx, cy - 0.36 * size, z, 0.65 * size, 0.65 * size, 0.05 * size, Math.PI / 4);
+  m.box(gold, cx, cy + 0.31 * size, z, 0.93 * size, 0.046 * size, 0.064 * size);
+  if (mark === 0) m.box(cream, cx, cy - 0.08 * size, z, 0.33 * size, 0.33 * size, 0.07 * size, Math.PI / 4);
+  else if (mark === 1) {
+    m.box(cream, cx, cy - 0.13 * size, z, 0.31 * size, 0.31 * size, 0.07 * size, Math.PI / 4);
+    for (const d of [-1, 1])
+      m.add(
+        'drum',
+        cream,
+        cx + d * 0.105 * size,
+        cy - 0.025 * size,
+        z,
+        0.27 * size,
+        0.076 * size,
+        0.27 * size,
+        0,
+        Math.PI / 2,
+      );
+  } else {
+    m.add('drum', cream, cx, cy - 0.07 * size, z, 0.35 * size, 0.08 * size, 0.35 * size, 0, Math.PI / 2);
+    for (let i = 0; i < mark; i++)
+      m.box(cream, cx, cy - 0.07 * size, z, 0.12 * size, 0.55 * size, 0.07 * size, (i * Math.PI) / mark);
+  }
+}
+
+export function scenery(stage) {
+  const { scene, sun } = stage,
+    m = new Model();
+  sun.position.set(-30, 50, 20);
+  sun.intensity = 2.05;
+  const hemi = scene.children.find((o) => o.isHemisphereLight);
+  hemi.intensity = 1.94;
+  hemi.groundColor.set(0xd4b7aa);
+  let seed = 8971;
+  const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  // Triangulated rolling pasture with a worn road and exposed riverbanks.
+  const bank = (x, z) => [x, ground(x, z), z];
+  function tri(a, b, c, color) {
+    m.pos.push(...a, ...b, ...c);
+    tint.set(color);
+    for (let j = 0; j < 3; j++) m.rgb.push(tint.r, tint.g, tint.b);
+  }
+  for (let iz = -40; iz < 36; iz++) {
+    if (iz >= -span && iz < span) continue;
+    for (let ix = -40; ix < 40; ix++) {
+      const grass = pick([0x91c951, 0x95cd56, 0x96cb54, 0x97ce57, 0x90c750]);
+      const road = Math.abs(ix + 0.5) < (Math.abs(iz) < 9 ? 2.55 : 3.25) + rand() * 0.55;
+      const col = road ? pick([0xeac078, 0xefc880, 0xe9bc76]) : grass;
+      const a = bank(ix, iz),
+        b = bank(ix + 1, iz),
+        c = bank(ix, iz + 1),
+        d = bank(ix + 1, iz + 1);
+      tri(a, c, b, col);
+      tri(c, d, b, col);
+    }
+  }
+  for (const s of [-1, 1]) {
+    m.box(0xb78153, 0, -0.91, s * 5.32, 84, 1.8, 0.65);
+    for (let i = 0; i < 55; i++) {
+      const x = rand() * 65 - 32;
+      if (Math.abs(x) > 2.7)
+        m.add(
+          'rock',
+          pick([0x938f87, 0xd5bb8c, 0xb6ad98]),
+          x,
+          -0.48,
+          s * (4.9 - rand() * 0.4),
+          1 + rand(),
+          0.85 + rand() * 0.6,
+          1,
+        );
+    }
+  }
+  m.box(0x31b8ce, 0, -0.64, 0, 85, 0.08, 10);
+  for (let i = 0; i < 160; i++)
+    m.box(
+      pick([0x84e5df, 0x42cbdb, 0xcef6eb]),
+      rand() * 68 - 34,
+      -0.586,
+      rand() * 9.8 - 4.9,
+      0.25 + rand() * 1.5,
+      0.014,
+      0.04 + rand() * 0.1,
+    );
+  for (let i = 0; i < 20; i++) {
+    const z = -4.75 + i * 0.5;
+    m.box(
+      i % 3 ? 0xbe7946 : 0xcf9054,
+      0,
+      height(0, z) - 0.11,
+      z,
+      5.24,
+      0.23,
+      0.48,
+      0,
+      0.125 * Math.sin(z * 0.314),
+    );
+    for (const s of [-1, 1]) m.box(dark, 2.1 * s, height(0, z) + 0.032, z, 0.09, 0.03, 0.09);
+  }
+  for (const s of [-1, 1])
+    for (let i = -5; i <= 5; i += 2.5) {
+      m.box(oak, s * 2.55, height(0, i) - 0.4, i, 0.26, 2.1, 0.28);
+      m.box(0xe2a856, s * 2.55, height(0, i) + 0.52, i, 0.31, 0.14, 0.32);
+      if (i < 5)
+        m.box(
+          oak,
+          s * 2.55,
+          height(0, i + 1.25) + 0.35,
+          i + 1.25,
+          0.14,
+          0.15,
+          2.6,
+          0,
+          0.12 * Math.sin((i + 1.25) * 0.314),
+        );
+    }
+  for (let i = 0; i < 36; i++) {
+    const x = rand() * 115 - 57,
+      z = -38 - rand() * 24,
+      h = 10 + rand() * 25;
+    m.add('cone', pick([0x6f9fba, 0x87a4bb, 0x7899ac]), x, h * 0.5 - 3, z, 22, h, 21);
+    m.add('cone', 0xfff9f3, x, h * 0.855 - 2.9, z, 6.48, h * 0.3, 6.4);
+  }
+  for (let i = 0; i < 23; i++) {
+    const x = rand() * 120 - 60,
+      z = -22 - rand() * 33,
+      y = 10 + rand() * 17;
+    for (let a = 0; a < 4; a++) m.add('rock', 0xfffdf2, x + a * 2, y, z, 7, 2 + rand() * 3, 4);
+  }
+  function tree(x, z, s) {
+    const y = ground(x, z);
+    m.add('drum', oak, x, y + s, z, s * 0.41, s * 2.4, s * 0.41);
+    if (rand() < 0.4)
+      for (let j = 0; j < 3; j++)
+        m.add(
+          'cone',
+          [0x246b55, 0x338152, 0x66a647][j],
+          x,
+          y + (1.8 + j * 0.9) * s,
+          z,
+          s * (2.6 - j * 0.43),
+          s * 2.45,
+          s * (2.6 - j * 0.43),
+        );
+    else {
+      const c = pick([
+        [0x5b983a, 0x87b943],
+        [0xd49725, 0xffc445],
+        [0x328955, 0x62ad42],
+      ]);
+      m.add('rock', c[0], x, y + s * 2.5, z, s * 3, s * 2.8, s * 2.75);
+      m.add('rock', c[1], x - 0.4 * s, y + s * 3.27, z, s * 2.4, s * 2.2, s * 2.3);
+    }
+  }
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 65; i++) {
+      const z = rand() * 65 - 34;
+      if (Math.abs(z) > 6) tree(s * (16 + rand() * 16), z, 0.75 + rand() * 1.35);
+    }
+    for (const [x, z] of [
+      [11, 13],
+      [15, 19],
+      [12, -7],
+      [16, -17],
+    ])
+      tree(x * s, z, 1.4);
+    for (let j = 0; j < 6; j++) {
+      const z = 9 + j * 2,
+        x = 8.25 * s,
+        y = ground(x, z);
+      m.box(oak, x, y + 0.5, z, 0.19, 1.35, 0.19);
+      for (const dy of [0.38, 0.87])
+        m.box(0xc98949, x, ground(x, z + 1) + dy, z + 1, 0.12, 0.17, 2.12, 0, -0.5 * (ground(x, z + 2) - y));
+    }
+    pennant(m, s * 3.25, 0, 5.6, 0x188e85, 1.36, 2);
+    pennant(m, s * 3.25, 0, -5.6, 0x78224b, 1.36, 0);
+  }
+  for (let i = 0; i < 1350; i++) {
+    const x = rand() * 40 - 20,
+      z = rand() * 52 - 26,
+      y = ground(x, z);
+    if (Math.abs(z) < 5.2) continue;
+    if (Math.abs(x) < 3.8) {
+      m.add('rock', 0xd6a561, x, y + 0.025, z, 0.08 + rand() * 0.32, 0.065, 0.16);
+      continue;
+    }
+    const h = 0.14 + rand() * 0.24;
+    for (const a of [-1, 1])
+      m.add('cone', pick([0x5da23c, 0x78af37, 0xc4dd57]), x + a * 0.065, y + h * 0.36, z, 0.09, h, 0.1, -a * 0.34);
+    if (rand() < 0.28)
+      m.add('rock', pick([cream, 0xffb719, 0xff7051, 0xc384eb]), x, y + h * 0.83, z, 0.17, 0.16, 0.17);
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = (i % 2 ? 1 : -1) * (9 + rand() * 5),
+      z = 8 + rand() * 11,
+      y = ground(x, z);
+    m.add('rock', 0xfff4de, x, y + 0.55, z, 1.34, 1, 1);
+    m.box(dark, x - 0.53, y + 0.57, z, 0.49, 0.5, 0.5);
+    for (const dx of [-0.33, 0.33])
+      for (const dz of [-0.23, 0.23]) m.box(dark, x + dx, y + 0.19, z + dz, 0.13, 0.42, 0.13);
+  }
+  // Keep, gatehouse, pennants and two tiled-roof cottages.
+  const stone = 0xd6cec0,
+    roof = 0x346092;
+  m.box(stone, 0, 5, -31, 24, 6, 4);
+  m.box(dark, 0, 4, -28.94, 3.8, 5, 0.3);
+  m.add('drum', dark, 0, 6.5, -28.94, 3.8, 0.33, 3.8, 0, Math.PI / 2);
+  for (let i = -11; i <= 11; i += 2) m.box(stone, i, 8.5, -29.4, 1.22, 1.6, 1.2);
+  for (const [x, z, h] of [
+    [-10, -30, 11],
+    [10, -30, 11],
+    [-4, -29, 9],
+    [4, -29, 9],
+    [0, -35, 15],
+    [-6, -35, 13],
+    [6, -35, 13],
+  ]) {
+    m.add('drum', stone, x, h / 2 + 2, z, 3.9, h, 3.9);
+    m.add('drum', 0xf9e9cc, x, h + 1.65, z, 4.42, 1.3, 4.42);
+    m.add('cone', roof, x, h + 4.4, z, 5, 5, 5);
+    m.box(dark, x, h - 0.25, z + 1.93, 0.49, 1.36, 0.23);
+    pennant(m, x, h + 6.32, z, 0xe33356, 0.9);
+  }
+  for (const x of [-12, 12]) {
+    m.box(cream, x, 3.1, -23, 5, 4, 4);
+    m.add('cone', 0xcc5740, x, 6, -23, 7.5, 3.7, 7.5);
+    m.box(oak, x, 2.9, -20.96, 1.45, 3, 0.14);
+    for (const dx of [-1.65, 1.65]) m.box(dark, x + dx, 3.2, -20.92, 0.87, 1, 0.16);
+  }
+  const millY = ground(-10, -13);
+  m.add('cap', cream, -10, millY + 3, -13, 4, 6.7, 4);
+  m.add('cone', 0xb64939, -10, millY + 7.6, -13, 4.4, 3.7, 4.4);
+  const blades = new Model();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    blades.box(oak, -Math.sin(a) * 2, Math.cos(a) * 2, 0, 0.18, 4, 0.18, a);
+    blades.box(cream, -Math.sin(a) * 2.65, Math.cos(a) * 2.65, 0.06, 0.72, 2.8, 0.09, a);
+    for (const j of [1.3, 2.2, 3.1, 4])
+      blades.box(oak, -Math.sin(a) * j, Math.cos(a) * j, 0.14, 0.8, 0.08, 0.09, a);
+  }
+  blades.add('drum', oak, 0, 0, 0.2, 0.63, 0.5, 0.63, 0, Math.PI / 2);
+  const rotor = blades.build(scene, -10, millY + 5, -10.94);
+  const { x, z } = catapult,
+    y = height(x, z);
+  m.box(oak, x, y + 0.47, z, 2.15, 0.42, 3.1);
+  for (const s of [-1, 1]) {
+    m.box(0xd49149, x + 0.79 * s, y + 1.15, z, 0.23, 1.79, 0.23);
+    for (const k of [-1, 1]) {
+      m.add('drum', dark, x + 1.08 * s, y + 0.52, z + k, 0.99, 0.32, 0.99, Math.PI / 2);
+      m.add('drum', gold, x + 1.08 * s, y + 0.52, z + k, 0.38, 0.39, 0.38, Math.PI / 2);
+    }
+  }
+  const arm = new Model();
+  arm.box(oak, 0, 0, 0, 0.31, 0.32, 3.55);
+  arm.box(0xe1a561, 0, 0.15, 1.55, 1.44, 0.35, 1.1);
+  arm.box(dark, 0, 0, -1.42, 1.2, 1, 0.75);
+  const lever = arm.build(scene, x, y + 1.72, z);
+  m.build(scene);
+  return (time, launch) => {
+    rotor.rotation.z = time * 0.42;
+    lever.rotation.x = 0.49 - 1.65 * launch;
+  };
+}
+
+function crown(m, y) {
+  m.add('drum', gold, 0, y, 0, 1.02, 0.25, 1.02);
+  for (let i = 0; i < 8; i++) {
+    const x = 0.445 * Math.sin((i * Math.PI) / 4),
+      z = 0.445 * Math.cos((i * Math.PI) / 4);
+    m.add('cone', gold, x, y + 0.24, z, 0.29, 0.51, 0.29);
+    m.add('gem', 0xffdf56, x, y + 0.5, z, 0.13, 0.16, 0.13);
+    if (i % 2 === 0) m.add('gem', 0xff3156, x * 1.15, y, z * 1.15, 0.19, 0.23, 0.19);
+  }
+}
+
+export function figure(scene, slot, kind) {
+  const king = kind === 'king',
+    boss = kind === 'boss',
+    bow = kind === 'bow',
+    enemy = slot < 0;
+  const c = enemy ? 0x9f1d42 : kingdoms[slot][1],
+    armor = enemy ? 0x313047 : 0xb7cbd7;
+  const root = group(scene),
+    body = group(root),
+    m = new Model(),
+    sword = new Model();
+  const shadow = new T.Mesh(
+    new T.CircleGeometry(0.49, 12),
+    new T.MeshBasicMaterial({ color: 0x283028, transparent: true, opacity: 0.29, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  scene.add(shadow);
+  const mark = king
+    ? new T.Mesh(
+        new T.RingGeometry(0.83, 0.895, 32),
+        new T.MeshBasicMaterial({ color: 0xffec83, side: T.DoubleSide }),
+      )
+    : null;
+  if (mark) {
+    mark.rotation.x = -Math.PI / 2;
+    scene.add(mark);
+  }
+  const warning = boss
+    ? new T.Mesh(
+        new T.RingGeometry(0.01, 4.4, 48),
+        new T.MeshBasicMaterial({
+          color: 0xff3a25,
+          transparent: true,
+          opacity: 0.46,
+          side: T.DoubleSide,
+          depthWrite: false,
+        }),
+      )
+    : null;
+  if (warning) {
+    warning.rotation.x = -Math.PI / 2;
+    scene.add(warning);
+  }
+  const feet = [];
+  for (const d of [-1, 1]) {
+    const boot = new Model();
+    boot.box(dark, 0, 0, -0.03, 0.24, 0.33, 0.37);
+    feet.push(boot.build(body, d * 0.17, 0.19, 0));
+    m.add('rock', armor, d * 0.38, 0.79, 0, 0.4, 0.36, 0.52);
+    m.box(0xba7652, d * 0.44, 0.59, -0.14, 0.22, 0.25, 0.21);
+  }
+  m.add('cap', c, 0, 0.65, 0, 0.88, 0.78, 0.73);
+  m.box(dark, 0, 0.49, 0, 0.78, 0.14, 0.69);
+  m.box(gold, 0, 0.49, -0.36, 0.17, 0.14, 0.06);
+  m.box(c, 0, 0.63, 0.41, 0.78, 0.88, 0.1, 0, -0.27);
+  m.box(king ? gold : cream, 0, 0.3, 0.52, 0.79, 0.085, 0.12, 0, -0.27);
+  m.box(cream, 0, 0.68, 0.48, 0.25, 0.25, 0.055, 0.785, -0.27);
+  if (king) {
+    m.add('rock', oak, 0, 1.26, 0, 1.12, 1.11, 1.03);
+    m.box(0xffbf8a, 0, 1.26, -0.24, 0.82, 0.59, 0.61);
+    m.add('rock', 0x984a2b, 0, 1.02, -0.39, 0.92, 0.6, 0.53);
+    m.box(0xffb07c, 0, 1.18, -0.58, 0.22, 0.18, 0.18);
+    for (const s of [-1, 1]) m.box(dark, 0.23 * s, 1.32, -0.556, 0.079, 0.13, 0.048);
+    crown(m, 1.68);
+    pennant(m, -0.53, 0.18, 0.19, c, 0.86, slot);
+  } else {
+    m.add('drum', bow ? c : armor, 0, 1.19, 0, 0.93, 0.65, 0.93);
+    m.add('rock', bow ? c : armor, 0, 1.46, 0, 0.97, 0.63, 0.95);
+    m.add('drum', enemy ? 0x514560 : 0x758295, 0, 1.4, 0, 1.01, 0.115, 1.01);
+    m.box(dark, 0, 1.25, -0.398, 0.75, 0.22, 0.18);
+    for (const s of [-1, 1]) m.box(enemy ? 0xff5533 : cream, 0.19 * s, 1.24, -0.5, 0.09, 0.092, 0.06);
+    m.box(armor, 0, 1.22, -0.509, 0.09, 0.38, 0.08);
+    if (!bow) {
+      m.add('rock', c, 0, 1.81, 0.08, 0.19, 0.4, 0.67, 0, -0.55);
+      m.add('rock', c, 0, 1.76, 0.35, 0.19, 0.35, 0.35);
+    } else {
+      for (const s of [-1, 1]) m.box(oak, -0.4 + s * 0.12, 0.86, 0.43, 0.08, 0.99, 0.1, -s * 0.14);
+    }
+    if (boss) for (const s of [-1, 1]) m.add('cone', gold, 0.53 * s, 1.61, 0, 0.33, 0.8, 0.35, -s * 0.62);
+  }
+  if (bow) {
+    for (const d of [-1, 1]) sword.box(oak, 0, d * 0.29, -0.14, 0.076, 0.67, 0.08, 0, 0.52 * d);
+    sword.box(cream, 0, 0, 0.03, 0.023, 1.16, 0.023);
+  } else {
+    m.add('drum', gold, -0.46, 0.66, -0.33, 0.75, 0.11, 0.75, 0, Math.PI / 2);
+    m.add('drum', c, -0.46, 0.66, -0.4, 0.63, 0.086, 0.63, 0, Math.PI / 2);
+    m.box(cream, -0.46, 0.66, -0.46, 0.253, 0.253, 0.05, 0.78);
+    sword.box(gold, 0, 0.14, 0, 0.45, 0.11, 0.14);
+    sword.box(king ? 0xcd894d : 0xe6f4ff, 0, 0.64, 0, 0.16, 0.95, 0.09);
+    sword.add('cone', king ? 0xf6bc72 : cream, 0, 1.17, 0, 0.21, 0.21, 0.13);
+    sword.box(oak, 0, -0.05, 0, 0.105, 0.36, 0.1);
+  }
+  const suit = m.build(body),
+    weapon = sword.build(body, 0.49, 0.68, -0.28);
+  weapon.rotation.z = -0.23;
+  const scale = boss ? 1.67 : king ? 1.12 : 0.84;
+  body.scale.setScalar(scale);
+  if (boss) {
+    const pony = new Model();
+    pony.add('rock', oak, 0, 0.7, 0, 1.14, 0.83, 1.86);
+    pony.box(oak, 0, 1.01, -0.86, 0.55, 0.78, 0.48, 0, -0.34);
+    pony.box(0xb3613b, 0, 1.23, -1.13, 0.59, 0.48, 0.83);
+    for (const d of [-1, 1]) {
+      pony.box(dark, d * 0.28, 1.34, -1.18, 0.09, 0.1, 0.08);
+      pony.add('cone', oak, d * 0.19, 1.58, -0.96, 0.19, 0.33, 0.16);
+      for (const z of [-0.5, 0.48]) pony.box(dark, d * 0.32, 0.31, z, 0.23, 0.59, 0.24);
+    }
+    pony.build(root);
+  }
+  const dropped = new Model();
+  if (king) crown(dropped, 0.21);
+  const loot = king ? dropped.build(root) : null;
+  const hit = colors.clone();
+  hit.emissive.set(0xff7044);
+  const parts = [root, shadow, mark, warning].filter(Boolean);
+  return {
+    root,
+    shadow,
+    mark,
+    warning,
+    body,
+    suit,
+    weapon,
+    feet,
+    loot,
+    hit,
+    base: colors,
+    dispose() {
+      for (const part of parts) {
+        scene.remove(part);
+        part.traverse((o) => {
+          o.geometry?.dispose();
+          if (o.material !== colors) o.material?.dispose();
+        });
+      }
+      hit.dispose();
+    },
+  };
+}
