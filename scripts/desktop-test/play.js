@@ -16,21 +16,23 @@ const visible = (root, selector, text) =>
   root.locator(selector).filter({ hasText: text }).waitFor({ state: 'visible' });
 
 async function player(engine, name, url) {
-  // Separate browser processes keep one software GPU queue from stalling both players.
+  // On a Windows VM share the graphics process, keeping cookies and player sessions isolated.
+  const windows = process.platform === 'win32';
   assert.ok(['chromium', 'webkit'].includes(engine));
   const browser =
-    engine === 'chromium'
+    (windows && engine === 'chromium' && browsers.find((b) => b.browserType() === chromium)) ||
+    (engine === 'chromium'
       ? await chromium.launch({
           executablePath: process.env.CHROMIUM_PATH,
           args: [
-            '--enable-unsafe-swiftshader',
+            ...(windows ? ['--use-gl=angle', '--use-angle=warp'] : ['--enable-unsafe-swiftshader']),
             '--disable-background-timer-throttling',
             '--disable-renderer-backgrounding',
             '--disable-backgrounding-occluded-windows',
           ],
         })
-      : await webkit.launch({ executablePath: process.env.WEBKIT_PATH });
-  browsers.push(browser);
+      : await webkit.launch({ executablePath: process.env.WEBKIT_PATH }));
+  if (!browsers.includes(browser)) browsers.push(browser);
   console.log(engine, browser.version(), process.platform, process.arch);
   const page = await browser.newPage({
     // Exercise both scaling factors without overloading software WebGL on hosted runners.
@@ -83,9 +85,15 @@ try {
     const size = await g.locator('canvas').evaluate((canvas) => {
       const gl = canvas.getContext('webgl2');
       if (!gl || gl.isContextLost()) return null;
-      return [gl.drawingBufferWidth, gl.drawingBufferHeight, canvas.clientWidth];
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      return [
+        gl.drawingBufferWidth,
+        gl.drawingBufferHeight,
+        canvas.clientWidth,
+        info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
+      ];
     });
-    console.log(p === a ? 'Host' : 'Guest', 'WebGL buffer and layout width', size);
+    console.log(p === a ? 'Host' : 'Guest', 'WebGL buffer, layout width and driver', size);
     assert.ok(size && size[0] >= size[2] && size[1] > 0);
   }
   console.log('Both clients loaded the world and the other player.');
