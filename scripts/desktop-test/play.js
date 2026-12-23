@@ -35,9 +35,11 @@ async function player(engine, name, url) {
   const page = await browser.newPage({
     // Exercise both scaling factors without overloading software WebGL on hosted runners.
     viewport: { width: 640, height: 400 },
-    deviceScaleFactor: pages.length ? 1.25 : 2,
+    deviceScaleFactor: relay ? 1 : pages.length ? 1.25 : 2,
   });
   pages.push(page);
+  page.on('crash', () => console.error(name, 'page crashed'));
+  page.on('websocket', (ws) => ws.on('close', () => console.log(name, 'socket closed')));
   page.setDefaultTimeout(90000);
   page.on('pageerror', (err) => {
     console.error(err);
@@ -76,13 +78,15 @@ try {
   for (const p of pages) {
     const g = game(p);
     await visible(g, '.roll', '5 troops · Follow');
+    await visible(g, '.royal .name', p === a ? 'Rowan' : 'Pip');
     await visible(g, '.royal .tag', p === a ? 'Pip' : 'Rowan');
-    assert.ok(
-      await g.locator('canvas').evaluate((canvas) => {
-        const gl = canvas.getContext('webgl2');
-        return gl && !gl.isContextLost() && gl.drawingBufferWidth >= canvas.clientWidth;
-      }),
-    );
+    const size = await g.locator('canvas').evaluate((canvas) => {
+      const gl = canvas.getContext('webgl2');
+      if (!gl || gl.isContextLost()) return null;
+      return [gl.drawingBufferWidth, gl.drawingBufferHeight, canvas.clientWidth];
+    });
+    console.log(p === a ? 'Host' : 'Guest', 'WebGL buffer and layout width', size);
+    assert.ok(size && size[0] >= size[2] && size[1] > 0);
   }
   console.log('Both clients loaded the world and the other player.');
   const host = game(a),
@@ -113,8 +117,8 @@ try {
 } catch (error) {
   for (const page of pages) {
     console.error(
-      await page
-        .locator('body')
+      await game(page)
+        .locator('.royal')
         .innerText({ timeout: 3000 })
         .catch(() => 'Browser unavailable'),
     );

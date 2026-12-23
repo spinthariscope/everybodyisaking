@@ -115,7 +115,8 @@ export default defineClientGame({
     }
     api.on('state', (s) => {
       state = s;
-      own = s.crowns.find((c) => c[0] === api.me) ?? s.crowns[0];
+      // The relay can deliver another king's state while this client is still joining.
+      own = api.spectating ? s.crowns[0] : s.crowns.find((c) => c[0] === api.me);
       key = s.units.find((u) => u[1] === own?.[1] && u[2] === 'king');
       if (!key) return;
       ui.update(s, own, key);
@@ -132,11 +133,14 @@ export default defineClientGame({
           f.air = 0;
           f.gait = 0;
           f.angle = u[6];
-          if (kind === 'king' && slot !== own[1]) {
-            f.tag = h('div.tag', { style: { '--banner': kingdoms[slot][1] } });
-            ui.panel.append(f.tag);
-          }
           units.set(id, f);
+        }
+        if (kind === 'king' && slot !== own[1] && !f.tag) {
+          f.tag = h('div.tag', { style: { '--banner': kingdoms[slot][1] } });
+          ui.panel.append(f.tag);
+        } else if (slot === own[1] && f.tag) {
+          f.tag.remove();
+          f.tag = null;
         }
         if (f.tag) {
           const player = s.crowns.find((c) => c[1] === slot);
@@ -161,6 +165,7 @@ export default defineClientGame({
     const projected = new T.Vector3(),
       normal = new T.Vector3(),
       axis = new T.Vector3(0, 0, 1);
+    let pendingFrame;
     const stop = loop((dt, now) => {
       if (!key) {
         input.endFrame();
@@ -262,11 +267,18 @@ export default defineClientGame({
         }
       launched = Math.max(0, launched - dt * 1.55);
       sceneryTick(now, Math.sin(launched * Math.PI));
+      // Keep processing controls while the software renderer finishes the last frame.
+      if (pendingFrame) {
+        if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+        gl.deleteSync(pendingFrame);
+      }
       stage.render();
+      if (software) pendingFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     });
     return {
       destroy() {
         stop();
+        if (pendingFrame) gl.deleteSync(pendingFrame);
         resolution.disconnect();
         input.destroy();
         for (const f of units.values()) dispose(f);
