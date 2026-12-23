@@ -112,9 +112,7 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
       h('kbd', key),
       text,
     );
-  const label = h('span'),
-    place = h('span');
-  const cycle = action('B', label, () => command('cycle'));
+  const place = h('span');
   const plant = action('Q', place, () => command('plant'));
   const recall = action('R', 'Recall', () => command('recall'));
   const countdown = h('div.eyebrow');
@@ -175,7 +173,7 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
       mode,
     ),
     perf,
-    h('div.orders', cycle, ...btns, plant, recall),
+    h('div.orders', ...btns, plant, recall),
     h('div.guide', 'WASD  Move    •    Space  Sword    •    Right-click  Throw banner    •    E  Catapult'),
     cue,
     choice,
@@ -207,11 +205,8 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
     update(state, crown, k) {
       const [id, slot, order, bonus, progress] = crown;
       const troops = state.units.filter((u) => u[1] === slot && u[2] !== 'king');
-      const b = crown[8].find((f) => f.id === crown[5]);
-      const count = troops.filter((t) => t[12] === b.id).length;
-      put(label, b.id + 1 + ' · ' + standards[b.style].name + ' (' + count + ')');
+      const b = crown[5];
       put(place, b.flying ? 'Flying' : b.planted ? 'Retrieve' : 'Plant');
-      cycle.title = 'Cycle companies • promote captains in Squads & shop';
       company.update(
         state,
         crown,
@@ -221,7 +216,7 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
       const enemies = state.units.filter((u) => u[1] < 0);
       shield.style.setProperty('--banner', kingdoms[slot][1]);
       put(name, (api.spectating ? 'Watching ' : '') + (api.player(id)?.name || kingdoms[slot][0]));
-      put(roll, troops.length + ' troops  ·  ' + orders[order]);
+      put(roll, troops.length + ' troops  ·  ' + orders[order] + ' · ' + standards[b.style].name);
       bars(hp, k[7] / k[8]);
       const foe = enemies.find((u) => u[2] === 'boss');
       put(
@@ -263,7 +258,11 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
                     : foe && !troops.length
                       ? 'Hold Space to fight the Black Knight'
                       : order === 2
-                        ? 'Bring gold to the banner • M to shop'
+                        ? crown[7]
+                          ? 'Recruit hired • 1 Guard or 2 Attack'
+                          : crown[6] >= 10
+                            ? 'M to hire a recruit • 2 to attack'
+                            : 'Gather gold for a recruit • M to shop'
                         : state.wave === 0 && k[4] < 10 && order === 0
                           ? '2   •   Attack the bandits'
                           : '';

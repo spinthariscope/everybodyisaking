@@ -632,44 +632,44 @@ export function battlefield(scene) {
       o.rotation.y = Math.sin(now * 2) * 0.35;
     }
     for (const f of units.values()) {
-      if (f.data[13]) {
+      if (f.data[12]) {
         const bag = get('bag' + f.data[0], makeCoins);
         bag.scale.setScalar(0.55);
         bag.position.copy(f.root.position);
         bag.position.y += 2.5;
       }
     }
-    for (const c of state.crowns)
-      for (const b of c[8]) {
-        const f = units.get(b.captain);
-        if (!f) continue;
-        const o = get('banner' + c[1] + '-' + b.id + '-' + b.style, () => {
-          const m = new Model();
-          pennant(m, 0, 0, 0, kingdoms[c[1]][1], 1, standards[b.style].mark);
-          for (let i = 0; i < b.id; i++) m.box(gold, 0.23 + i * 0.32, 1.93, 0, 0.18, 0.28, 0.11);
-          return m.build(scene);
-        });
-        const carried = !b.planted;
-        const x = carried ? f.x : b.x,
-          z = carried ? f.z : b.z;
-        o.position.set(
-          x - (carried ? 1.04 : 0),
-          height(x, z) + (carried ? f.air + 0.18 : b.air),
-          z + (carried ? 0.22 : 0),
-        );
-        o.scale.setScalar(carried ? (b.id ? 0.86 : 1) : 1.2);
-        o.rotation.z = b.flying ? -0.55 : 0.032 * Math.sin(now * 3 + b.id);
-        if (c === own && b.id === c[5] && (b.planted || b.order === 2)) {
-          boundary.visible = true;
-          for (let i = 0; i < points.count; i++) {
-            const angle = (i * Math.PI * 2) / points.count;
-            const px = x + Math.cos(angle) * radius[b.order],
-              pz = z + Math.sin(angle) * radius[b.order];
-            points.setXYZ(i, px, height(px, pz) + 0.09, pz);
-          }
-          points.needsUpdate = true;
+    for (const c of state.crowns) {
+      const b = c[5],
+        order = c[2];
+      const f = units.get(b.king);
+      if (!f) continue;
+      const o = get('banner' + c[1] + '-' + b.style, () => {
+        const m = new Model();
+        pennant(m, 0, 0, 0, kingdoms[c[1]][1], 1, standards[b.style].mark);
+        return m.build(scene);
+      });
+      const carried = !b.planted;
+      const x = carried ? f.x : b.x,
+        z = carried ? f.z : b.z;
+      o.position.set(
+        x - (carried ? 1.04 : 0),
+        height(x, z) + (carried ? f.air + 0.18 : b.air),
+        z + (carried ? 0.22 : 0),
+      );
+      o.scale.setScalar(carried ? 1 : 1.2);
+      o.rotation.z = b.flying ? -0.55 : 0.032 * Math.sin(now * 3);
+      if (c === own && (b.planted || order === 2)) {
+        boundary.visible = true;
+        for (let i = 0; i < points.count; i++) {
+          const angle = (i * Math.PI * 2) / points.count;
+          const px = x + Math.cos(angle) * radius[order],
+            pz = z + Math.sin(angle) * radius[order];
+          points.setXYZ(i, px, height(px, pz) + 0.09, pz);
         }
+        points.needsUpdate = true;
       }
+    }
     // Reuse slots even in a long boss fight.
     state.wheels.forEach(([, x, z, angle], i) => {
       const o = get('cheese' + i, () => {

@@ -53,15 +53,7 @@ export default defineClientGame({
     };
     function command(type, data = 0) {
       if (api.spectating || done || !key?.[7] || choose()) return;
-      if (type === 'cycle') {
-        const flags = own[8];
-        if (flags.length === 1) {
-          ui.toggleBook();
-          return;
-        }
-        const i = flags.findIndex((b) => b.id === own[5]);
-        api.send('select', flags[(i + 1) % flags.length].id);
-      } else api.send(type, data);
+      api.send(type, data);
     }
     const ui = hud(api, order, change, decree, stage.toggle, command);
     function dispose(f) {
@@ -272,7 +264,6 @@ export default defineClientGame({
       if (input.pressed('KeyV')) change();
       else if (scroll && !input.blocked) change(scroll > 0);
       if (input.pressed('KeyE') && !api.spectating) api.send('launch');
-      if (input.pressed('KeyB')) command('cycle');
       if (input.pressed('KeyM')) ui.toggleBook();
       if (input.pressed('KeyR')) command('recall');
       for (let i = 0; i < 3; i++)

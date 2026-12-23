@@ -163,17 +163,18 @@ try {
   await host.locator('.manage').click();
   for (const role of ['Knight', 'Wizard', 'Jester', 'Chef', 'Cheesemonger'])
     await visible(host, '.book', role);
-  const army = host.locator('.book .person');
-  await army.first().getByText('Promote').click();
-  await visible(host, '.book', 'Captain 2');
-  await army.nth(1).getByText('Join 2').click();
-  await visible(host, '.book', 'Wizard · 2');
+  assert.equal(await host.locator('.book .person').count(), 5);
+  assert.equal(await host.locator('.book .person button').count(), 0);
+  await host.locator('.book .tabs button').filter({ hasText: 'Valor' }).click();
+  await visible(host, '.book', 'Deal 25% more damage');
   await host.locator('.book header button').click();
-  await visible(host, '.roll', '5 troops · Guard');
+  await visible(host, '.roll', '5 troops · Gather · Valor');
+  await a.keyboard.press('r');
+  await visible(host, '.orders', 'Plant');
   await b.bringToFront();
   await guest.locator('.orders button').filter({ hasText: 'Attack' }).click();
-  await visible(guest, '.roll', '5 troops · Attack');
-  await visible(host, '.roll', '5 troops · Guard');
+  await visible(guest, '.roll', '5 troops · Attack · Fortress');
+  await visible(host, '.roll', '5 troops · Guard · Valor');
   console.log('Independent cameras, momentum scrolling, keyboard and button orders passed.');
   assert.deepEqual(errors, []);
 } catch (error) {

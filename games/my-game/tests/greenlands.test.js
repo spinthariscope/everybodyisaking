@@ -188,38 +188,30 @@ test('the showcase army fights, feeds wounded allies and rolls cheese through fr
     assert.ok(seen.has(event), event);
 });
 
-test('captains lead separate companies, with a limit of three banners and a global recall', () => {
+test('each king has one banner for the whole army, even with old captain messages', () => {
   const { ctx, tick, send } = room(2);
-  const [, knight, wizard, jester, chef] = ctx.state.units;
-  send(1, 'promote', knight[0]);
+  const [, knight, wizard] = ctx.state.units;
   send(0, 'promote', knight[0]);
+  send(0, 'select', 1);
   send(0, 'assign', wizard[0]);
+  send(0, 'style', 1);
   send(0, 'order', 1);
   send(0, 'throw', { x: -2, z: -23 });
   const first = tick();
-  assert.equal(first.crowns[1][8].length, 1);
-  assert.ok(first.crowns[0][8][1].flying);
-  send(0, 'promote', jester[0]);
-  send(0, 'promote', chef[0]);
-  send(0, 'plant');
+  assert.ok(first.crowns[0][5].flying);
+  assert.equal(first.crowns[0][5].king, first.units[0][0]);
+  assert.equal(first.crowns[1][5].planted, false);
+  send(1, 'plant');
   const landed = tick(58);
-  const flags = landed.crowns[0][8];
-  assert.deepEqual(
-    flags.map((f) => [f.order, f.planted]),
-    [
-      [0, false],
-      [1, true],
-      [0, true],
-    ],
-  );
-  assert.equal(flags[1].z, 3);
-  assert.ok(landed.units[2][4] < 12);
-  assert.equal(landed.units[2][12], 1);
+  assert.equal(landed.crowns[0][5].z, 3);
+  assert.equal(landed.crowns[0][5].style, 1);
+  assert.equal(landed.crowns[1][5].style, 0);
+  assert.ok(landed.units.slice(1, 6).every((u) => u[4] < 12));
   send(0, 'recall');
-  assert.ok(tick().crowns[0][8].every((f) => !f.planted && f.order === 0));
-  send(0, 'select', 1);
-  send(0, 'disband');
-  assert.equal(tick().units[2][12], 0);
+  const recalled = tick().crowns;
+  assert.equal(recalled[0][5].planted, false);
+  assert.equal(recalled[0][2], 0);
+  assert.equal(recalled[1][5].planted, true);
 });
 
 test('normal matches roll a rare shop once, enforce gold and limit each player to one hire', (t) => {

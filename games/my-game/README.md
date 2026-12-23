@@ -62,23 +62,24 @@ Leave **Playtest • all five classes** enabled in the lobby for one of each cla
 | Chef | Tosses bread to the nearby ally with the lowest health percentage, including other kings. Each loaf heals up to 15 HP. Chefs never attack. |
 | Cheesemonger | Rolls giant wheels through both armies. Enemies take damage and allies get tossed without losing health. |
 
-Press **M** and promote a Knight for free. Select **Join 2** on the Wizard to put both under the new captain. Throw their banner toward the bridge and press **2**. Press **B** to switch back to the king and **3** to gather gold on the hill. A king may promote two captains. Each carries a banner and leads the assigned troops. If a captain falls or you merge the company, the survivors rejoin the king.
+Each king has one banner. Your entire army follows it. Throw the banner toward the bridge and press **2** to attack, then press **R** to regroup around the king.
 
-Use **M** to change the selected company's perk. **Fortress** reduces incoming damage by 25% for troops in range. **Valor** gives troops 25% more attack damage. **Fortune** doubles each gold delivery from 5 to 10. Piles are shared and can run out. Each king can hire one extra troop per battle into the selected company, a Knight for 10 gold or an available Cheesemonger for 20.
+Gold is optional. It only buys a single extra recruit per king per match. Press **3** near a pile and wait for troops to deliver the gold. Open **M** to hire, then press **1** or **2** to resume fighting. You can finish the encounter without gathering.
+
+Use **M** to change your banner perk. **Fortress** reduces incoming damage by 25% for troops in range. **Valor** gives troops 25% more attack damage. **Fortune** doubles each gold delivery from 5 to 10. Piles are shared and can run out. Each king can hire one extra troop per battle, a Knight for 10 gold or an available Cheesemonger for 20.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | WASD or arrows | Move. W heads toward the castle. Walk out of the river to swim ashore. |
-| M | Manage squads, change banner perks and shop. The battle continues with the menu open. |
-| B | Cycle banners. With one banner, open the roster to promote a captain. |
-| Q | Plant the selected banner at the king or retrieve it. Hold for 0.3 seconds and release to throw toward the cursor. |
-| Right click | Throw the selected banner up to 15 metres from the king. |
+| M | Change banner perks and shop. The battle continues with the menu open. |
+| Q | Plant your banner at the king or retrieve it. Hold for 0.3 seconds and release to throw toward the cursor. |
+| Right click | Throw your banner up to 15 metres from the king. |
 | 1 | Guard a 5 metre radius around the banner. |
 | 2 | Attack enemies within 11 metres of the banner. |
 | 3 | Gather from gold piles within 8 metres of the banner. |
-| R | Recall all banners and return all squads to Guard. |
+| R | Recall your banner and return the army to Guard. |
 | Space or left click | Swing at a nearby target. Hold to keep fighting. |
 | E | Fire the catapult on the right bank. Everyone close to the basket can fly. |
 | F or FPS counter | Switch between Auto and Fast graphics. |
@@ -96,8 +97,8 @@ Start with [the kit guide](../../docs/making-a-game.md). Run `npm run dev` from 
 | --- | --- |
 | server.js | Authoritative movement, squads, combat, rescues, upgrades, win and loss conditions |
 | shared/field.js | Terrain, colors, river and catapult coordinates |
-| shared/companies.js | Classes, banner perks, prices, resources and captain rules |
-| client/roster.js | Squad management and shop |
+| shared/companies.js | Classes, banner perks, prices, resources and recall |
+| client/roster.js | Roster, banner perks and shop |
 | client/art.js | Procedural low-poly models and landscape |
 | client/index.js | Camera, interpolation, controls, effects and sound |
 | client/hud.js | Orders, objectives, decrees and results |

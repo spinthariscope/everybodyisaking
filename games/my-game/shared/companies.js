@@ -1,4 +1,3 @@
-// Banner indices persist when a captain falls. Slot zero always belongs to the king.
 export const standards = [
   { name: 'Fortress', perk: 'Take 25% less damage', mark: 0 },
   { name: 'Valor', perk: 'Deal 25% more damage', mark: 2 },
@@ -22,26 +21,9 @@ export const piles = [
 export const radius = [5, 11, 8];
 export const throwRange = 15;
 export const prices = { knight: 10, cheese: 20 };
-export const banner = (id, captain) => ({ id, captain, order: 0, style: id, spot: null, flight: null });
-
-export function disband(s, id) {
-  if (!id) return;
-  for (const u of s.troops) if (u.flag === id) u.flag = 0;
-  s.flags = s.flags.filter((b) => b.id !== id);
-  if (s.selected === id) s.selected = 0;
-}
-
-export function promote(s, u) {
-  const id = [1, 2].find((i) => !s.flags.some((b) => b.id === i));
-  if (!id || !u?.hp || s.flags.some((b) => b.captain === u.id)) return;
-  s.flags.push(banner(id, u.id));
-  u.flag = id;
-  s.selected = id;
-}
+export const banner = () => ({ order: 0, style: 0, spot: null, flight: null });
 
 export function recall(s) {
-  for (const b of s.flags) {
-    b.spot = b.flight = null;
-    b.order = 0;
-  }
+  s.banner.spot = s.banner.flight = null;
+  s.banner.order = 0;
 }

@@ -1,15 +1,4 @@
-import {
-  banner,
-  classes,
-  standards,
-  piles,
-  radius,
-  throwRange,
-  prices,
-  disband,
-  promote,
-  recall,
-} from './shared/companies.js';
+import { banner, classes, standards, piles, radius, throwRange, prices, recall } from './shared/companies.js';
 import { defineGame, clamp, isNum } from '../../server/kit/index.js';
 import { kingSpeed, orders, wet, catapult, distance, span } from './shared/field.js';
 
@@ -51,8 +40,8 @@ export default defineGame({
     ['WASD', 'Move'],
     ['1–3', 'Guard / Attack / Gather'],
     ['Q / right click', 'Plant or retrieve / throw banner'],
-    ['B / M', 'Cycle banners / manage squads and shop'],
-    ['R', 'Recall all banners'],
+    ['M', 'Banner perks and shop'],
+    ['R', 'Recall banner and guard'],
     ['Space', 'Swing sword'],
     ['E', 'Launch nearby allies'],
     ['V', 'Change view'],
@@ -72,11 +61,9 @@ export default defineGame({
     const special = showcase || Math.random() < 0.2;
     const wheels = [],
       meals = [];
-    const flagOf = (s) => s.flags.find((b) => b.id === s.selected);
-    const captain = (s, b) => (b.id ? s.troops.find((t) => t.id === b.captain) : s.k);
-    const base = (s, b) => b.spot || captain(s, b);
+    const base = (s, b) => b.spot || s.k;
     const location = (s, b) => {
-      if (!b.flight) return { ...point(base(s, b)), air: b.spot ? 0 : captain(s, b).y };
+      if (!b.flight) return { ...point(base(s, b)), air: b.spot ? 0 : s.k.y };
       const { x, z, start } = b.flight,
         t = clamp((ctx.time - start) / 0.55, 0, 1);
       return { x: x + (b.spot.x - x) * t, z: z + (b.spot.z - z) * t, air: Math.sin(Math.PI * t) * 4 };
@@ -101,7 +88,7 @@ export default defineGame({
       safe: 0,
     });
 
-    function recruit(s, kind, flag = 0) {
+    function recruit(s, kind) {
       const [dx, dz] = [
         [-1.7, 1.5],
         [-0.85, 3.1],
@@ -113,7 +100,7 @@ export default defineGame({
         [0, 4.2],
       ][s.troops.length];
       const u = unit(s.k.slot, kind, s.k.x + dx, s.k.z + dz, classes[kind].hp);
-      Object.assign(u, { dx, dz, flag, cargo: 0 });
+      Object.assign(u, { dx, dz, cargo: 0 });
       s.troops.push(u);
     }
     function reinforcements(s) {
@@ -141,8 +128,7 @@ export default defineGame({
         active: true,
         k,
         troops: [],
-        flags: [banner(0, k.id)],
-        selected: 0,
+        banner: banner(),
         gold: 0,
         hired: false,
         input: {},
@@ -187,9 +173,8 @@ export default defineGame({
         s.input = { x: clamp(d.x, -1, 1), z: clamp(d.z, -1, 1), attack: d.attack === true };
         s.until = ctx.time + 0.48;
       }
-      const b = flagOf(s);
+      const b = s.banner;
       if (type === 'order' && Number.isInteger(d) && orders[d]) b.order = d;
-      if (type === 'select' && s.flags.some((f) => f.id === d)) s.selected = d;
       if (type === 'style' && Number.isInteger(d) && standards[d]) b.style = d;
       if (type === 'recall') recall(s);
       if (type === 'plant' && !b.flight) b.spot = b.spot ? null : point(s.k);
@@ -200,14 +185,6 @@ export default defineGame({
         b.flight = { ...point(base(s, b)), start: ctx.time };
         b.spot = { x: s.k.x + (x - s.k.x) * scale, z: s.k.z + (z - s.k.z) * scale };
       }
-      if (type === 'promote' || type === 'assign') {
-        const u = s.troops.find((t) => t.id === d && living(t));
-        if (u && !s.flags.some((f) => f.captain === d)) {
-          if (type === 'promote') promote(s, u);
-          else u.flag = b.id;
-        }
-      }
-      if (type === 'disband') disband(s, b.id);
       if (
         type === 'buy' &&
         !s.hired &&
@@ -216,7 +193,7 @@ export default defineGame({
       ) {
         s.gold -= prices[d];
         s.hired = true;
-        recruit(s, d, b.id);
+        recruit(s, d);
         effects.push(['hire', s.k.x, s.k.z]);
       }
       if (type === 'launch') launch(s);
@@ -421,44 +398,37 @@ export default defineGame({
     }
 
     function soldiers(s, allies, dt) {
-      const { k } = s;
-      for (const b of s.flags) {
-        if (b.flight && ctx.time - b.flight.start >= 0.55) b.flight = null;
-        const leader = captain(s, b);
-        const center = !living(k) || b.flight ? k : base(s, b);
-        const order = living(k) ? b.order : 0;
-        const force = s.troops.filter((u) => living(u) && u.flag === b.id);
-        const planted = b.spot && !b.flight && living(k);
-        const targets = enemies.filter((e) => living(e) && distance(e, center) <= radius[order]);
-        for (const [i, u] of force.entries()) {
-          u.fortified = b.style === 0 && distance(u, center) < radius[order];
-          if (u.y > 0) continue;
-          const isCaptain = leader === u;
-          let dest;
-          if (!living(k) || (planted && !isCaptain && (!b.id || distance(leader, center) < 2))) {
-            const angle = (2 * Math.PI * i) / force.length;
-            dest = { x: center.x + Math.sin(angle) * 1.8, z: center.z + Math.cos(angle) * 1.8 };
-          } else if (isCaptain) dest = planted ? center : { x: k.x + (b.id === 1 ? -2 : 2), z: k.z + 2 };
-          else dest = { x: leader.x + u.dx, z: leader.z + u.dz };
-          if (u.kind === 'chef') heal(u, allies);
-          // With a carried banner, the captain deposits at the king and the company at its captain.
-          if (order === 2 && !b.flight && gather(s, u, isCaptain && !planted ? k : center, b.style, dt))
+      const { k, banner: b } = s;
+      if (b.flight && ctx.time - b.flight.start >= 0.55) b.flight = null;
+      const center = !living(k) || b.flight ? k : base(s, b);
+      const order = living(k) ? b.order : 0;
+      const force = s.troops.filter(living);
+      const planted = b.spot && !b.flight && living(k);
+      const targets = enemies.filter((e) => living(e) && distance(e, center) <= radius[order]);
+      for (const [i, u] of force.entries()) {
+        u.fortified = b.style === 0 && distance(u, center) < radius[order];
+        if (u.y > 0) continue;
+        let dest;
+        if (!living(k) || planted) {
+          const angle = (2 * Math.PI * i) / force.length;
+          dest = { x: center.x + Math.sin(angle) * 1.8, z: center.z + Math.cos(angle) * 1.8 };
+        } else dest = { x: k.x + u.dx, z: k.z + u.dz };
+        if (u.kind === 'chef') heal(u, allies);
+        if (order === 2 && !b.flight && gather(s, u, center, b.style, dt)) continue;
+        const v = nearest(u, targets);
+        if (u.kind !== 'chef' && order !== 2 && v && distance(u, center) < radius[order] + 5) {
+          const range = { knight: 1.65, jester: 2.3, wizard: 9, cheese: 10 }[u.kind];
+          if (distance(u, v) <= range + (v.kind === 'boss' ? 0.55 : 0)) {
+            fight(u, v, (s.bonus === 2 ? 1.5 : 1) * (b.style === 1 ? 1.25 : 1));
             continue;
-          const v = nearest(u, targets);
-          if (u.kind !== 'chef' && order !== 2 && v && distance(u, center) < radius[order] + 5) {
-            const range = { knight: 1.65, jester: 2.3, wizard: 9, cheese: 10 }[u.kind];
-            if (distance(u, v) <= range + (v.kind === 'boss' ? 0.55 : 0)) {
-              fight(u, v, (s.bonus === 2 ? 1.5 : 1) * (b.style === 1 ? 1.25 : 1));
-              continue;
-            }
-            if (order === 1 || u.kind === 'knight' || u.kind === 'jester') {
-              stepTo(u, v, u.kind === 'jester' ? 10 : 8, dt);
-              continue;
-            }
           }
-          if (distance(u, dest) > 0.15) stepTo(u, dest, 8.4, dt);
-          else u.face = 0;
+          if (order === 1 || u.kind === 'knight' || u.kind === 'jester') {
+            stepTo(u, v, u.kind === 'jester' ? 10 : 8, dt);
+            continue;
+          }
         }
+        if (distance(u, dest) > 0.15) stepTo(u, dest, 8.4, dt);
+        else u.face = 0;
       }
     }
 
@@ -535,9 +505,21 @@ export default defineGame({
       +(u.swing > ctx.time),
       +(u.hurt > ctx.time),
       +(u.wind > ctx.time),
-      u.flag ?? 0,
       u.cargo || 0,
     ];
+    function packBanner(s) {
+      const b = s.banner,
+        p = location(s, b);
+      return {
+        king: s.k.id,
+        style: b.style,
+        planted: !!b.spot,
+        flying: !!b.flight,
+        x: rnd(p.x),
+        z: rnd(p.z),
+        air: rnd(p.air),
+      };
+    }
     function tick(dt) {
       if (ended) return;
       const friends = [...squads.values()].filter((s) => s.active);
@@ -548,8 +530,6 @@ export default defineGame({
       for (const s of friends) soldiers(s, allies, dt);
       projectiles(allies, dt);
       for (const u of enemies) if (living(u)) enemyTurn(u, allies, dt);
-      for (const s of friends)
-        for (const b of [...s.flags]) if (b.id && !living(captain(s, b))) disband(s, b.id);
       physics([...allies, ...enemies.filter(living)], dt);
       const fallen = friends.every((s) => !living(s.k));
       let result;
@@ -579,26 +559,12 @@ export default defineGame({
         crowns: friends.map((s) => [
           s.id,
           s.k.slot,
-          flagOf(s).order,
+          s.banner.order,
           s.bonus,
           rnd(s.save / 1.25),
-          s.selected,
+          packBanner(s),
           s.gold,
           s.hired,
-          s.flags.map((b) => {
-            const p = location(s, b);
-            return {
-              id: b.id,
-              captain: b.captain,
-              style: b.style,
-              order: b.order,
-              planted: !!b.spot,
-              flying: !!b.flight,
-              x: rnd(p.x),
-              z: rnd(p.z),
-              air: rnd(p.air),
-            };
-          }),
         ]),
         stock: [...stock],
         special,
