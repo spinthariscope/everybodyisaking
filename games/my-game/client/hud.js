@@ -1,10 +1,12 @@
 import { h } from '/client/kit/index.js';
 import { orders, kingdoms, distance, catapult, wet } from '../shared/field.js';
 
+import { roster, rosterCss } from './roster.js';
+import { standards } from '../shared/companies.js';
 const icons = [
-  'M3 19V6l9 6 9-6v13l-9-6z',
+  'M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM12 3v17',
   'M3 14l3-3 7 7-3 3m-6 0 5-5m0-3L18 3l4-1-1 5-10 9',
-  'M5 22V3m1 1h13l-4 5 4 5H6',
+  'm2 10 5-6h10l5 6-10 11zM2 10h20M7 4l5 17 5-17',
   'M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM12 3v17',
   'm10 5-7 7 7 7m11-14-7 7 7 7',
   'M4 18h16M5 15 2 5l6 5 4-7 4 7 6-5-3 10z',
@@ -43,7 +45,7 @@ const css = `
 .royal .perf{position:absolute;right:20px;top:73px;display:flex;gap:9px;align-items:center;padding:7px 11px;font-size:12px;font-variant-numeric:tabular-nums;border-radius:10px}
 .royal .perf strong{color:var(--gold)}
 .royal .perf span:last-child{color:#92ead0}
-.royal .orders {bottom:48px;display:flex;gap:7px;white-space:nowrap}
+.royal .orders {transform-origin:bottom center;bottom:48px;display:flex;gap:7px;white-space:nowrap}
 .royal .orders button,.royal .view{display:flex;align-items:center;gap:7px}
 .royal .orders button{padding:9px 11px}
 .royal kbd {display:inline-grid;place-items:center;font:800 12px "Bricolage Grotesque",sans-serif;min-width:19px;height:20px;padding:0 4px;border-radius:5px;background:#fff2cc;color:var(--ink)}
@@ -63,16 +65,17 @@ const css = `
  .royal .crest{left:6px;top:6px;scale:.8;transform-origin:left top}
  .royal .view{top:6px;right:6px;scale:.8;transform-origin:right top}
  .royal .mission{top:6px;scale:.8;transform-origin:center top}
- .royal .orders{bottom:36px;gap:4px}
- .royal .orders button{padding:6px;font-size:13px}
+ .royal .orders{bottom:36px;gap:4px;scale:.9;transform-origin:bottom center}
+ .royal .orders button{padding:6px;font-size:13px;gap:4px}
  .royal .orders button svg{display:none}
  .royal .guide{font-size:12px;bottom:8px}
  .royal .cue{bottom:82px;font-size:13px}
 }
-@media(max-width:580px){.royal .perf{top:118px}.royal .view{top:76px}.royal .mission{left:auto;right:4px;translate:0;transform-origin:right top;scale:.64}.royal .crest{scale:.66}.royal .orders{scale:.78}.royal .guide{font-size:10px}}
+@media(max-width:580px){.royal .perf{top:118px}.royal .view{top:76px}.royal .mission{left:auto;right:4px;translate:0;transform-origin:right top;scale:.64}.royal .crest{scale:.66}.royal .orders{scale:.72}.royal .guide{font-size:10px}}
 `;
 
-export function hud(api, sendOrder, changeView, decree, toggleQuality) {
+export function hud(api, sendOrder, changeView, decree, toggleQuality, command) {
+  const company = roster(api);
   const shield = h('div.shield', icon(5)),
     name = h('div.name'),
     hp = h('div'),
@@ -97,6 +100,23 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
       h('kbd', String(i + 1)),
     ),
   );
+  const action = (key, text, fn) =>
+    h(
+      'button.interactive',
+      {
+        onclick: (e) => {
+          e.currentTarget.blur();
+          fn();
+        },
+      },
+      h('kbd', key),
+      text,
+    );
+  const label = h('span'),
+    place = h('span');
+  const cycle = action('B', label, () => command('cycle'));
+  const plant = action('Q', place, () => command('plant'));
+  const recall = action('R', 'Recall', () => command('recall'));
   const countdown = h('div.eyebrow');
   const choice = h(
     'div.plate.choice',
@@ -106,8 +126,8 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
     h(
       'div.row',
       [
-        ['Reinforcements', 'Add 2 infantry'],
-        ['Sharp swords', 'Everyone hits 50% harder'],
+        ['Reinforcements', 'Add 2 knights'],
+        ['Sharp swords', 'Attackers hit 50% harder'],
         ['Thick armor', 'Heal and add 50% health'],
       ].map(([t, b], i) =>
         h(
@@ -138,7 +158,9 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
   );
   const panel = h(
     'div.royal',
-    h('style', css),
+    h('style', css + rosterCss),
+    company.open,
+    company.book,
     h('div.plate.crest', shield, h('div', name, h('div.meter', hp), roll)),
     h('div.plate.mission', h('div.eyebrow', 'I   ◆   The Greenlands'), title, track),
     h(
@@ -153,11 +175,8 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
       mode,
     ),
     perf,
-    h('div.orders', btns),
-    h(
-      'div.guide',
-      'WASD  Move     •     Space  Sword     •     E  Catapult     •     Tab  Scores     •     Esc  Menu',
-    ),
+    h('div.orders', cycle, ...btns, plant, recall),
+    h('div.guide', 'WASD  Move    •    Space  Sword    •    Right-click  Throw banner    •    E  Catapult'),
     cue,
     choice,
     end,
@@ -172,6 +191,9 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
   };
   return {
     panel,
+    toggleBook() {
+      if (!company.open.hidden) company.toggle();
+    },
     performance(value, fast, software, width, height) {
       put(fps, (value ?? '–') + ' FPS');
       put(ping, Math.round(api.rtt()) + ' ms');
@@ -185,6 +207,17 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
     update(state, crown, k) {
       const [id, slot, order, bonus, progress] = crown;
       const troops = state.units.filter((u) => u[1] === slot && u[2] !== 'king');
+      const b = crown[8].find((f) => f.id === crown[5]);
+      const count = troops.filter((t) => t[12] === b.id).length;
+      put(label, b.id + 1 + ' · ' + standards[b.style].name + ' (' + count + ')');
+      put(place, b.flying ? 'Flying' : b.planted ? 'Retrieve' : 'Plant');
+      cycle.title = 'Cycle companies • promote captains in Squads & shop';
+      company.update(
+        state,
+        crown,
+        troops,
+        finished || !k[7] || api.spectating || (state.wave === 1 && !bonus),
+      );
       const enemies = state.units.filter((u) => u[1] < 0);
       shield.style.setProperty('--banner', kingdoms[slot][1]);
       put(name, (api.spectating ? 'Watching ' : '') + (api.player(id)?.name || kingdoms[slot][0]));
@@ -229,13 +262,17 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality) {
                     ? 'Get out of the red circle!'
                     : foe && !troops.length
                       ? 'Hold Space to fight the Black Knight'
-                      : state.wave === 0 && k[4] < 10 && order === 0
-                        ? '2   •   Charge the bandits'
-                        : '';
+                      : order === 2
+                        ? 'Bring gold to the banner • M to shop'
+                        : state.wave === 0 && k[4] < 10 && order === 0
+                          ? '2   •   Attack the bandits'
+                          : '';
       put(cue, finished ? '' : msg);
     },
     result(r, stats) {
       finished = true;
+      company.book.hidden = true;
+      company.open.hidden = true;
       choice.hidden = true;
       end.hidden = false;
       cue.textContent = '';

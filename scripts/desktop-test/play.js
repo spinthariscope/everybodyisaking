@@ -111,7 +111,7 @@ try {
 
   for (const p of pages) {
     const g = game(p);
-    await visible(g, '.roll', '5 troops · Follow');
+    await visible(g, '.roll', '5 troops · Guard');
     await visible(g, '.royal .name', p === a ? 'Rowan' : 'Pip');
     await visible(g, '.royal .tag', p === a ? 'Pip' : 'Rowan');
     const size = await g.locator('canvas').evaluate((canvas) => {
@@ -154,13 +154,26 @@ try {
     assert.equal(await host.locator('.view span').innerText(), deltaY > 0 ? 'Chase view' : 'Tactical view');
     assert.equal(await guest.locator('.view span').innerText(), 'Tactical view');
   }
+  await a.keyboard.press('q');
+  await visible(host, '.orders', 'Retrieve');
+  await visible(guest, '.orders', 'Plant');
   await a.keyboard.press('3');
-  await visible(host, '.roll', '5 troops · Hold');
-  await visible(guest, '.roll', '5 troops · Follow');
+  await visible(host, '.roll', '5 troops · Gather');
+  await visible(guest, '.roll', '5 troops · Guard');
+  await host.locator('.manage').click();
+  for (const role of ['Knight', 'Wizard', 'Jester', 'Chef', 'Cheesemonger'])
+    await visible(host, '.book', role);
+  const army = host.locator('.book .person');
+  await army.first().getByText('Promote').click();
+  await visible(host, '.book', 'Captain 2');
+  await army.nth(1).getByText('Join 2').click();
+  await visible(host, '.book', 'Wizard · 2');
+  await host.locator('.book header button').click();
+  await visible(host, '.roll', '5 troops · Guard');
   await b.bringToFront();
-  await guest.locator('.orders button').filter({ hasText: 'Defend' }).click();
-  await visible(guest, '.roll', '5 troops · Defend');
-  await visible(host, '.roll', '5 troops · Hold');
+  await guest.locator('.orders button').filter({ hasText: 'Attack' }).click();
+  await visible(guest, '.roll', '5 troops · Attack');
+  await visible(host, '.roll', '5 troops · Guard');
   console.log('Independent cameras, momentum scrolling, keyboard and button orders passed.');
   assert.deepEqual(errors, []);
 } catch (error) {

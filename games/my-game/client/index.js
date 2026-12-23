@@ -1,7 +1,7 @@
 import { defineClientGame, Input, sfx, h, lerp, lerpAngle } from '/client/kit/index.js';
 import { THREE as T, loop } from '/client/kit/three.js';
 import { height, kingdoms } from '../shared/field.js';
-import { figure, scenery } from './art.js';
+import { battlefield, figure, scenery, spell } from './art.js';
 import { movementPreview } from './motion.js';
 import { display } from './display.js';
 import { hud } from './hud.js';
@@ -17,6 +17,7 @@ export default defineClientGame({
     const sceneryTick = scenery(stage, software),
       units = new Map(),
       sparks = [];
+    const props = battlefield(scene);
     const preview = movementPreview();
     let received = 0;
     let state,
@@ -50,7 +51,19 @@ export default defineClientGame({
       high = next;
       ui.showView(high);
     };
-    const ui = hud(api, order, change, decree, stage.toggle);
+    function command(type, data = 0) {
+      if (api.spectating || done || !key?.[7] || choose()) return;
+      if (type === 'cycle') {
+        const flags = own[8];
+        if (flags.length === 1) {
+          ui.toggleBook();
+          return;
+        }
+        const i = flags.findIndex((b) => b.id === own[5]);
+        api.send('select', flags[(i + 1) % flags.length].id);
+      } else api.send(type, data);
+    }
+    const ui = hud(api, order, change, decree, stage.toggle, command);
     function dispose(f) {
       f.tag?.remove();
       f.dispose();
@@ -65,27 +78,48 @@ export default defineClientGame({
         sfx.play('pickup');
         return;
       }
-      const arrow = kind === 'arrow',
-        slam = kind === 'slam';
+      const projectile = kind === 'bread' || kind === 'fire';
+      if (projectile || kind === 'heal') {
+        const mesh = spell(scene, kind);
+        const life = kind === 'fire' ? 0.28 : 0.42;
+        sparks.push({
+          mesh,
+          age: 0,
+          life,
+          draw(t) {
+            const a = projectile ? lerp(x, tx, t) : x,
+              b = projectile ? lerp(z, tz, t) : z;
+            mesh.position.set(
+              a,
+              height(a, b) +
+                (projectile ? 1.4 + Math.sin(t * Math.PI) * (kind === 'bread' ? 2 : 0.65) : 2 + t * 1.5),
+              b,
+            );
+            if (projectile) mesh.rotation.z = t * 6;
+            else mesh.scale.setScalar(1 - t * 0.6);
+          },
+        });
+        return;
+      }
+      const slam = kind === 'slam';
       if (slam || kind === 'fall')
         sfx.play(slam ? 'hurt' : 'hit', { volume: 0.36, pitch: slam ? 0.48 : 1.1 });
-      for (let i = 0; i < (arrow ? 1 : slam ? 18 : 7); i++) {
+      for (let i = 0; i < (slam ? 18 : 7); i++) {
         const mesh = new T.Mesh(
-          arrow ? new T.BoxGeometry(0.055, 0.055, 0.77) : new T.OctahedronGeometry(0.14),
-          new T.MeshBasicMaterial({ color: arrow ? 0x512b1e : i % 2 ? 0xffc43b : 0xfff5b8 }),
+          new T.OctahedronGeometry(0.14),
+          new T.MeshBasicMaterial({ color: i % 2 ? 0xffc43b : 0xfff5b8 }),
         );
         scene.add(mesh);
         sparks.push({
           mesh,
           age: 0,
-          life: arrow ? 0.29 : 0.46,
+          life: 0.46,
           draw(t) {
             const r = (slam ? 4.6 : 1.25) * t;
-            const a = arrow ? lerp(x, tx, t) : x + Math.sin(i * 2.4) * r;
-            const b = arrow ? lerp(z, tz, t) : z + Math.cos(i * 2.4) * r;
-            mesh.position.set(a, height(a, b) + (arrow ? 1.2 : 0.54) + Math.sin(t * Math.PI) * 1.28, b);
-            if (arrow) mesh.rotation.y = Math.atan2(tx - x, tz - z);
-            else mesh.scale.setScalar(1 - t);
+            const a = x + Math.sin(i * 2.4) * r;
+            const b = z + Math.cos(i * 2.4) * r;
+            mesh.position.set(a, height(a, b) + 0.54 + Math.sin(t * Math.PI) * 1.28, b);
+            mesh.scale.setScalar(1 - t);
           },
         });
       }
@@ -126,6 +160,7 @@ export default defineClientGame({
           if (f.tag.textContent !== label) f.tag.textContent = label;
         }
         if (f.data && u[10] && !f.data[10] && id === key[0]) sfx.play('hurt', { volume: 0.4 });
+        if (kind === 'jester' && u[9] && !f.data?.[9]) f.flip = 0.36;
         f.data = u;
       }
       for (const [id, f] of units)
@@ -162,6 +197,65 @@ export default defineClientGame({
     }
     stage.canvas.addEventListener('mousedown', updateControls, { signal: controls.signal });
 
+    // Intersect the cursor ray with the same height field used for walking.
+    const ray = new T.Raycaster(),
+      cursor = new T.Vector2(0, 0.1),
+      hit = new T.Vector3();
+    const pointer = (e) => {
+      const rect = stage.canvas.getBoundingClientRect();
+      cursor.set(
+        (2 * (e.clientX - rect.left)) / rect.width - 1,
+        1 - (2 * (e.clientY - rect.top)) / rect.height,
+      );
+    };
+    function toss() {
+      if (input.blocked || !key) return;
+      ray.setFromCamera(cursor, camera);
+      for (let d = 0; d <= 75; d += 0.15) {
+        ray.ray.at(d, hit);
+        if (hit.y <= height(hit.x, hit.z)) break;
+      }
+      command('throw', { x: hit.x, z: hit.z });
+    }
+    const opts = { signal: controls.signal };
+    stage.canvas.addEventListener('pointermove', pointer, opts);
+    stage.canvas.addEventListener(
+      'mousedown',
+      (e) => {
+        if (e.button === 2) {
+          pointer(e);
+          toss();
+        }
+      },
+      opts,
+    );
+    let aiming = null;
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code === 'KeyQ' && !e.repeat && !input.blocked) aiming = performance.now();
+      },
+      opts,
+    );
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (e.code !== 'KeyQ' || aiming === null) return;
+        if (!input.blocked) {
+          if (performance.now() - aiming >= 300) toss();
+          else command('plant');
+        }
+        aiming = null;
+      },
+      opts,
+    );
+    window.addEventListener(
+      'blur',
+      () => {
+        aiming = null;
+      },
+      opts,
+    );
     const projected = new T.Vector3(),
       normal = new T.Vector3(),
       axis = new T.Vector3(0, 0, 1);
@@ -178,7 +272,10 @@ export default defineClientGame({
       if (input.pressed('KeyV')) change();
       else if (scroll && !input.blocked) change(scroll > 0);
       if (input.pressed('KeyE') && !api.spectating) api.send('launch');
-      for (let i = 0; i < 5; i++)
+      if (input.pressed('KeyB')) command('cycle');
+      if (input.pressed('KeyM')) ui.toggleBook();
+      if (input.pressed('KeyR')) command('recall');
+      for (let i = 0; i < 3; i++)
         if (input.pressed('Digit' + (i + 1)) || input.pressed('Numpad' + (i + 1))) order(i);
       const time = performance.now();
       sendControls(time);
@@ -205,6 +302,12 @@ export default defineClientGame({
         f.body.position.y = (kind === 'boss' ? 0.55 : 0) + Math.abs(Math.sin(f.gait)) * 0.115;
         f.body.rotation.z = f.air > 0.15 ? Math.sin(now * 12) * 0.69 : Math.sin(f.gait) * 0.048;
         f.body.rotation.x = wind ? 0.29 : 0;
+        if (f.flip > 0) {
+          f.flip = Math.max(0, f.flip - dt);
+          const phase = 1 - f.flip / 0.36;
+          f.body.rotation.x = -phase * Math.PI * 2;
+          f.body.position.y += Math.sin(Math.PI * phase) * 2.2;
+        }
         f.body.visible = hp > 0;
         if (f.loot) {
           f.loot.visible = !hp;
@@ -241,7 +344,7 @@ export default defineClientGame({
         if (p.age >= p.life) {
           scene.remove(p.mesh);
           p.mesh.geometry.dispose();
-          p.mesh.material.dispose();
+          if (!p.mesh.material.vertexColors) p.mesh.material.dispose();
           sparks.splice(i, 1);
         } else p.draw(p.age / p.life);
       }
@@ -275,6 +378,7 @@ export default defineClientGame({
         if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
         gl.deleteSync(pendingFrame);
       }
+      props(state, own, units, now);
       stage.render();
       if (software) pendingFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     });
@@ -285,7 +389,7 @@ export default defineClientGame({
         controls.abort();
         input.destroy();
         for (const f of units.values()) dispose(f);
-        for (const p of sparks) p.mesh.material.dispose();
+
         ui.panel.remove();
         stage.destroy();
       },

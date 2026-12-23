@@ -4,10 +4,10 @@ import game from '../server.js';
 import bot from '../bot.js';
 import { movementPreview } from '../client/motion.js';
 
-function room(n = 1, gentle = false) {
+function room(n = 1, gentle = false, showcase = true) {
   const ctx = {
     time: 0,
-    settings: { gentle },
+    settings: { gentle, showcase },
     addStat() {},
     broadcast(t, state) {
       this.state = state;
@@ -38,13 +38,13 @@ test('four separate commands, validated input, and a reconnect without duplicate
   send(0, 'order', 2);
   send(0, 'order', 99);
   send(0, 'input', { x: Infinity, z: -1 });
-  send(1, 'order', 3);
+  send(1, 'order', 1);
   send(2, 'decree', 1);
   const s = tick();
   assert.deepEqual(king().slice(3, 5), initial);
   assert.deepEqual(
     s.crowns.map((c) => c[2]),
-    [2, 3, 0, 0],
+    [2, 1, 0, 0],
   );
   match.onPlayerLeave(players[1]);
   assert.equal(tick().crowns.length, 3);
@@ -109,6 +109,8 @@ test('an ally can bring a crown back into the same battle', () => {
   const { ctx, tick, king, send } = room(2);
   send(0, 'order', 2);
   send(1, 'order', 2);
+  send(0, 'plant');
+  send(1, 'plant');
   let rescues = 0;
   ctx.addStat = (id, key) => {
     if (id === 'p1' && key === 'saves') rescues++;
@@ -133,6 +135,10 @@ test('an ally can bring a crown back into the same battle', () => {
 test('a missed decree gives two soldiers and cannot be claimed twice', () => {
   const { ctx, tick, send } = room(1, true);
   send(0, 'order', 1);
+  for (let i = 0; i < 75; i++) {
+    send(0, 'input', { x: 0, z: -1, attack: true });
+    tick();
+  }
   for (let i = 0; i < 500 && !ctx.state.wave; i++) tick();
   assert.equal(ctx.state.wave, 1);
   const before = ctx.state.units.filter((u) => u[1] === 0).length;
@@ -161,4 +167,82 @@ test('movement preview limits lag, diagonals, water speed and map edges', () => 
   assert.deepEqual(preview.predict(14, 26, 510, 490, 80), { x: 14, z: 26 });
   preview.set(0, -1, 600);
   assert.ok(Math.abs(preview.predict(5, 0, 700, 700, 100).z + 0.67 * 0.42) < 0.001);
+});
+
+test('the showcase army fights, feeds wounded allies and rolls cheese through friendly ranks', () => {
+  const { ctx, tick, send } = room();
+  assert.deepEqual(
+    ctx.state.units.slice(1, 6).map((u) => u[2]),
+    ['knight', 'wizard', 'jester', 'chef', 'cheese'],
+  );
+  assert.equal(ctx.state.special, true);
+  send(0, 'order', 1);
+  const seen = new Set();
+  for (let i = 0; i < 240; i++) {
+    if (i < 75) send(0, 'input', { x: 0, z: -1, attack: true });
+    const state = tick();
+    for (const e of state.effects) seen.add(e[0]);
+    if (state.wheels.length && state.units.some((u) => u[1] === 0 && u[5] > 0)) seen.add('friendly launch');
+  }
+  for (const event of ['fire', 'hammer', 'bread', 'heal', 'friendly launch'])
+    assert.ok(seen.has(event), event);
+});
+
+test('captains lead separate companies, with a limit of three banners and a global recall', () => {
+  const { ctx, tick, send } = room(2);
+  const [, knight, wizard, jester, chef] = ctx.state.units;
+  send(1, 'promote', knight[0]);
+  send(0, 'promote', knight[0]);
+  send(0, 'assign', wizard[0]);
+  send(0, 'order', 1);
+  send(0, 'throw', { x: -2, z: -23 });
+  const first = tick();
+  assert.equal(first.crowns[1][8].length, 1);
+  assert.ok(first.crowns[0][8][1].flying);
+  send(0, 'promote', jester[0]);
+  send(0, 'promote', chef[0]);
+  send(0, 'plant');
+  const landed = tick(58);
+  const flags = landed.crowns[0][8];
+  assert.deepEqual(
+    flags.map((f) => [f.order, f.planted]),
+    [
+      [0, false],
+      [1, true],
+      [0, true],
+    ],
+  );
+  assert.equal(flags[1].z, 3);
+  assert.ok(landed.units[2][4] < 12);
+  assert.equal(landed.units[2][12], 1);
+  send(0, 'recall');
+  assert.ok(tick().crowns[0][8].every((f) => !f.planted && f.order === 0));
+  send(0, 'select', 1);
+  send(0, 'disband');
+  assert.equal(tick().units[2][12], 0);
+});
+
+test('normal matches roll a rare shop once, enforce gold and limit each player to one hire', (t) => {
+  const roll = t.mock.method(Math, 'random', () => 0.95);
+  for (const available of [false, true]) {
+    roll.mock.mockImplementation(() => (available ? 0.1 : 0.95));
+    const { ctx, tick, send } = room(1, false, false);
+    assert.equal(ctx.state.special, available);
+    assert.equal(ctx.state.units[5][2], 'knight');
+    send(0, 'buy', 'knight');
+    assert.equal(tick().crowns[0][7], false);
+    send(0, 'style', 2);
+    send(0, 'order', 2);
+    const gold = tick(120).crowns[0][6];
+    assert.ok(gold >= 20 && gold % 10 === 0);
+    send(0, 'order', 0);
+    send(0, 'buy', 'cheese');
+    assert.equal(tick().crowns[0][7], available);
+    send(0, 'buy', 'knight');
+    send(0, 'buy', 'knight');
+    const end = tick();
+    assert.equal(end.crowns[0][6], gold - (available ? 20 : 10));
+    assert.equal(end.units.filter((u) => u[1] === 0).length, 7);
+    assert.equal(end.units[6][2], available ? 'cheese' : 'knight');
+  }
 });

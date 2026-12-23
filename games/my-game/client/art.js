@@ -1,4 +1,5 @@
 import { THREE as T } from '/client/kit/three.js';
+import { piles, standards, radius } from '../shared/companies.js';
 import { kingdoms, ground, height, span, catapult } from '../shared/field.js';
 
 const gold = 0xffc338,
@@ -377,7 +378,10 @@ function crown(m, y) {
 export function figure(scene, slot, kind) {
   const king = kind === 'king',
     boss = kind === 'boss',
-    bow = kind === 'bow',
+    wizard = kind === 'wizard',
+    chef = kind === 'chef',
+    jester = kind === 'jester',
+    cheese = kind === 'cheese',
     enemy = slot < 0;
   const c = enemy ? 0x9f1d42 : kingdoms[slot][1],
     armor = enemy ? 0x313047 : 0xb7cbd7;
@@ -438,26 +442,62 @@ export function figure(scene, slot, kind) {
     m.box(0xffb07c, 0, 1.18, -0.58, 0.22, 0.18, 0.18);
     for (const s of [-1, 1]) m.box(dark, 0.23 * s, 1.32, -0.556, 0.079, 0.13, 0.048);
     crown(m, 1.68);
-    pennant(m, -0.53, 0.18, 0.19, c, 0.86, slot);
+  } else if (wizard || jester || chef || cheese) {
+    m.add('drum', 0xffbb7d, 0, 1.23, 0, 0.83, 0.61, 0.83);
+    m.add('rock', 0x593249, 0, 1.38, 0.12, 0.92, 0.55, 0.78);
+    for (const s of [-1, 1]) m.box(dark, 0.17 * s, 1.25, -0.4, 0.09, 0.12, 0.07);
+    m.add('gem', jester ? 0xe32d41 : 0xff9961, 0, 1.14, -0.43, 0.23, 0.2, 0.22);
+    if (wizard) {
+      m.add('cone', cream, 0, 0.91, -0.38, 0.7, 0.85, 0.38, Math.PI);
+      m.add('drum', 0x54258a, 0, 1.54, 0, 1.48, 0.13, 1.48);
+      m.add('cone', 0x873ee0, -0.09, 2.08, 0, 1.04, 1.22, 1.04, 0.18);
+      m.add('drum', gold, 0, 1.65, 0, 0.97, 0.13, 0.97);
+      m.add('gem', 0x80ffff, -0.18, 2.7, 0, 0.24, 0.34, 0.24);
+      sword.box(oak, 0, 0.5, 0, 0.1, 2.1, 0.1);
+      sword.add('gem', 0x73ffff, 0, 1.6, 0, 0.4, 0.6, 0.4);
+      sword.add('drum', gold, 0, 1.33, 0, 0.32, 0.16, 0.32);
+    } else if (jester) {
+      for (const d of [-1, 1]) {
+        m.add('cone', d < 0 ? 0xf63364 : 0x0fceac, d * 0.37, 1.82, 0, 0.68, 1.13, 0.71, -d * 0.86);
+        m.add('rock', gold, d * 0.82, 2.18, 0, 0.31, 0.31, 0.31);
+        m.add('gem', d < 0 ? 0xf63364 : 0x0fceac, d * 0.31, 0.92, 0, 0.52, 0.58, 0.83);
+      }
+      m.add('drum', gold, 0, 1.53, 0, 1.05, 0.16, 1.05);
+      sword.box(oak, 0, 0.44, 0, 0.13, 1.6, 0.13);
+      sword.add('drum', 0xe32d5c, 0, 1.28, 0, 0.84, 1.18, 0.84, Math.PI / 2);
+      for (const d of [-1, 1]) sword.add('drum', gold, 0, 1.28, d * 0.49, 0.91, 0.17, 0.91, Math.PI / 2);
+      sword.box(cream, 0.41, 1.28, 0, 0.04, 0.34, 0.34, 0, Math.PI / 4);
+    } else if (chef) {
+      m.add('drum', 0xfffdf3, 0, 1.67, 0, 0.99, 0.52, 0.99);
+      for (const d of [-1, 0, 1])
+        m.add('rock', 0xfffdf3, d * 0.37, 2.03 - Math.abs(d) * 0.06, 0, 0.84, 0.72, 1.11);
+      m.box(cream, 0, 0.64, -0.36, 0.62, 0.67, 0.1);
+      m.add('drum', 0xe93d32, 0, 0.98, 0, 0.9, 0.12, 0.9);
+      sword.add('drum', 0x603c34, 0, 0.3, 0, 0.86, 0.1, 0.86);
+      bread(sword, 0.47);
+    } else {
+      m.add('drum', 0xd04c30, 0, 1.58, 0, 1.1, 0.25, 1.08, 0.14);
+      m.add('rock', gold, 0.13, 1.77, 0, 0.22, 0.24, 0.22);
+      for (const d of [-1, 1]) m.add('rock', oak, d * 0.2, 1.04, -0.42, 0.46, 0.21, 0.21, d * 0.22);
+      wheel(m, 0, 0.88, 0.53, 0.69);
+      wheel(sword, 0, 0.47, 0, 0.45);
+    }
   } else {
-    m.add('drum', bow ? c : armor, 0, 1.19, 0, 0.93, 0.65, 0.93);
-    m.add('rock', bow ? c : armor, 0, 1.46, 0, 0.97, 0.63, 0.95);
+    m.add('drum', armor, 0, 1.19, 0, 0.93, 0.65, 0.93);
+    m.add('rock', armor, 0, 1.46, 0, 0.97, 0.63, 0.95);
     m.add('drum', enemy ? 0x514560 : 0x758295, 0, 1.4, 0, 1.01, 0.115, 1.01);
     m.box(dark, 0, 1.25, -0.398, 0.75, 0.22, 0.18);
     for (const s of [-1, 1]) m.box(enemy ? 0xff5533 : cream, 0.19 * s, 1.24, -0.5, 0.09, 0.092, 0.06);
     m.box(armor, 0, 1.22, -0.509, 0.09, 0.38, 0.08);
-    if (!bow) {
-      m.add('rock', c, 0, 1.81, 0.08, 0.19, 0.4, 0.67, 0, -0.55);
-      m.add('rock', c, 0, 1.76, 0.35, 0.19, 0.35, 0.35);
-    } else {
-      for (const s of [-1, 1]) m.box(oak, -0.4 + s * 0.12, 0.86, 0.43, 0.08, 0.99, 0.1, -s * 0.14);
-    }
+    m.add('rock', c, 0, 1.81, 0.08, 0.19, 0.4, 0.67, 0, -0.55);
+    m.add('rock', c, 0, 1.76, 0.35, 0.19, 0.35, 0.35);
     if (boss) for (const s of [-1, 1]) m.add('cone', gold, 0.53 * s, 1.61, 0, 0.33, 0.8, 0.35, -s * 0.62);
   }
-  if (bow) {
-    for (const d of [-1, 1]) sword.box(oak, 0, d * 0.29, -0.14, 0.076, 0.67, 0.08, 0, 0.52 * d);
-    sword.box(cream, 0, 0, 0.03, 0.023, 1.16, 0.023);
-  } else {
+  if (enemy || king || kind === 'knight') {
+    if (kind === 'knight') {
+      m.box(0x425079, -0.56, 0.73, -0.28, 0.93, 1.28, 0.17);
+      m.box(gold, -0.56, 0.73, -0.39, 0.93, 1.28, 0.08);
+    }
     m.add('drum', gold, -0.46, 0.66, -0.33, 0.75, 0.11, 0.75, 0, Math.PI / 2);
     m.add('drum', c, -0.46, 0.66, -0.4, 0.63, 0.086, 0.63, 0, Math.PI / 2);
     m.box(cream, -0.46, 0.66, -0.46, 0.253, 0.253, 0.05, 0.78);
@@ -511,5 +551,137 @@ export function figure(scene, slot, kind) {
       }
       hit.dispose();
     },
+  };
+}
+
+// Model cylinders point along Y. The rind rolls on its edge around a horizontal axle.
+function wheel(m, x, y, z, r) {
+  m.add('drum', 0xef8618, x, y, z, 2 * r, 0.8 * r, 2 * r, 0, Math.PI / 2);
+  for (const d of [-1, 1]) {
+    m.add('drum', 0xffce33, x, y, z + d * r * 0.41, 1.86 * r, 0.04 * r, 1.86 * r, 0, Math.PI / 2);
+    for (const [a, b] of [
+      [0.35, 0.4],
+      [-0.44, 0.24],
+      [0.02, -0.45],
+    ])
+      m.add(
+        'drum',
+        0xcd7010,
+        x + r * a,
+        y + r * b,
+        z + d * r * 0.44,
+        0.36 * r,
+        0.04 * r,
+        0.36 * r,
+        0,
+        Math.PI / 2,
+      );
+  }
+}
+function bread(m, y) {
+  m.add('rock', 0xde7523, 0, y, 0, 0.77, 0.45, 0.48);
+  for (const d of [-1, 0, 1]) m.box(0xffdd8f, d * 0.16, y + 0.18, 0, 0.067, 0.045, 0.25, 0, 0, 0.34);
+}
+
+export function spell(scene, kind) {
+  const m = new Model();
+  if (kind === 'bread') bread(m, 0);
+  if (kind === 'fire') {
+    m.add('rock', 0xff481a, 0, 0, 0, 0.68, 0.68, 0.68);
+    m.add('rock', 0xffe854, 0, 0.05, 0, 0.53, 0.54, 0.78);
+  }
+  if (kind === 'heal') {
+    m.box(0x36ff85, 0, 0, 0, 0.25, 0.9, 0.13);
+    m.box(0x36ff85, 0, 0, 0, 0.9, 0.25, 0.13);
+  }
+  return m.build(scene);
+}
+
+export function battlefield(scene) {
+  const objects = new Map();
+  function get(id, create) {
+    if (!objects.has(id)) objects.set(id, create());
+    const obj = objects.get(id);
+    obj.visible = true;
+    return obj;
+  }
+  const boundary = new T.LineLoop(
+    new T.BufferGeometry(),
+    new T.LineBasicMaterial({ color: 0xffdc67, transparent: true, opacity: 0.83 }),
+  );
+  const points = new T.BufferAttribute(new Float32Array(96 * 3), 3);
+  boundary.geometry.setAttribute('position', points);
+  boundary.frustumCulled = false;
+  scene.add(boundary);
+  const makeCoins = () => {
+    const m = new Model();
+    for (const i of [-1, 0, 1]) {
+      m.add('drum', 0xd77d14, i * 0.34, i === 0 ? 0.36 : 0.2, 0, 0.52, i === 0 ? 0.72 : 0.4, 0.52);
+      m.add('drum', 0xffdb39, i * 0.34, i === 0 ? 0.74 : 0.42, 0, 0.56, 0.09, 0.56);
+    }
+    m.add('gem', 0xffed63, 0, 1.16, 0, 0.42, 0.61, 0.42);
+    return m.build(scene);
+  };
+  return (state, own, units, now) => {
+    for (const o of objects.values()) o.visible = false;
+    boundary.visible = false;
+    for (const [i, [x, z]] of piles.entries()) {
+      if (!state.stock[i]) continue;
+      const o = get('gold' + i, makeCoins);
+      o.position.set(x, height(x, z), z);
+      o.rotation.y = Math.sin(now * 2) * 0.35;
+    }
+    for (const f of units.values()) {
+      if (f.data[13]) {
+        const bag = get('bag' + f.data[0], makeCoins);
+        bag.scale.setScalar(0.55);
+        bag.position.copy(f.root.position);
+        bag.position.y += 2.5;
+      }
+    }
+    for (const c of state.crowns)
+      for (const b of c[8]) {
+        const f = units.get(b.captain);
+        if (!f) continue;
+        const o = get('banner' + c[1] + '-' + b.id + '-' + b.style, () => {
+          const m = new Model();
+          pennant(m, 0, 0, 0, kingdoms[c[1]][1], 1, standards[b.style].mark);
+          for (let i = 0; i < b.id; i++) m.box(gold, 0.23 + i * 0.32, 1.93, 0, 0.18, 0.28, 0.11);
+          return m.build(scene);
+        });
+        const carried = !b.planted;
+        const x = carried ? f.x : b.x,
+          z = carried ? f.z : b.z;
+        o.position.set(
+          x - (carried ? 1.04 : 0),
+          height(x, z) + (carried ? f.air + 0.18 : b.air),
+          z + (carried ? 0.22 : 0),
+        );
+        o.scale.setScalar(carried ? (b.id ? 0.86 : 1) : 1.2);
+        o.rotation.z = b.flying ? -0.55 : 0.032 * Math.sin(now * 3 + b.id);
+        if (c === own && b.id === c[5] && (b.planted || b.order === 2)) {
+          boundary.visible = true;
+          for (let i = 0; i < points.count; i++) {
+            const angle = (i * Math.PI * 2) / points.count;
+            const px = x + Math.cos(angle) * radius[b.order],
+              pz = z + Math.sin(angle) * radius[b.order];
+            points.setXYZ(i, px, height(px, pz) + 0.09, pz);
+          }
+          points.needsUpdate = true;
+        }
+      }
+    // Reuse slots even in a long boss fight.
+    state.wheels.forEach(([, x, z, angle], i) => {
+      const o = get('cheese' + i, () => {
+        const root = group(scene),
+          m = new Model();
+        wheel(m, 0, 0, 0, 1.08);
+        m.build(root);
+        return root;
+      });
+      o.position.set(x, height(x, z) + 1.04, z);
+      o.rotation.y = angle + Math.PI / 2;
+      o.children[0].rotation.z = now * 10;
+    });
   };
 }
