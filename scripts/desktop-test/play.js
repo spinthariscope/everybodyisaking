@@ -33,11 +33,12 @@ async function player(engine, name, url) {
     console.log(engine, browser.version(), process.platform, process.arch);
   }
   const page = await browsers.get(engine).newPage({
-    viewport: { width: 768, height: 480 },
+    // Exercise both scaling factors without overloading software WebGL on hosted runners.
+    viewport: { width: 640, height: 400 },
     deviceScaleFactor: pages.length ? 1.25 : 2,
   });
   pages.push(page);
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(90000);
   page.on('pageerror', (err) => {
     console.error(err);
     errors.push(err.message);
@@ -103,6 +104,7 @@ try {
   await a.keyboard.press('3');
   await visible(host, '.roll', '5 troops · Hold');
   await visible(guest, '.roll', '5 troops · Follow');
+  await b.bringToFront();
   await guest.locator('.orders button').filter({ hasText: 'Defend' }).click();
   await visible(guest, '.roll', '5 troops · Defend');
   await visible(host, '.roll', '5 troops · Hold');

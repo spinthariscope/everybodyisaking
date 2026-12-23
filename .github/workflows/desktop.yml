@@ -26,7 +26,7 @@ jobs:
         include:
           - os: windows-latest
             host: chromium
-          - os: macos-latest
+          - os: macos-15
             host: webkit
     steps:
       - uses: actions/checkout@v6
