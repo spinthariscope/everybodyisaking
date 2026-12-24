@@ -1,3 +1,4 @@
+import { armies } from '../shared/armies.js';
 import { atlas, mapCss } from './atlas.js';
 import {
   sites,
@@ -268,7 +269,21 @@ export function hud(api, changeView, decree, toggleQuality, command) {
       if (foe) bars(boss, foe[7] / foe[8]);
       const down = state.units.find((u) => u[2] === 'king' && !u[7]);
       choice.hidden = finished || state.wave !== 1 || !!bonus || !k[7] || api.spectating;
-      put(countdown, 'Bridge secured • +10 gold each • ' + state.rally + 's to trade and choose');
+      const prize = w?.claim;
+      const spoils = prize
+        ? (prize.joined
+            ? prize.slot === slot
+              ? prize.joined + ' joined you'
+              : kingdoms[prize.slot][0] + ' gained ' + prize.joined
+            : 'Flag seized') +
+          ' • +' +
+          prize.gold +
+          ' gold each'
+        : '';
+      put(
+        countdown,
+        (spoils || 'Bridge secured • +10 gold each') + ' • ' + state.rally + 's to trade and choose',
+      );
       let msg = !k[7]
         ? progress
           ? 'Rescuing crown  ' + Math.round(progress * 100) + '%'
@@ -296,7 +311,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
                         : foe && !troops.length
                           ? 'Hold Space to fight the Black Knight'
                           : state.reward
-                            ? state.reward + ' • +10 gold each'
+                            ? state.reward + ' • +' + state.rewardGold + ' gold each'
                             : crown[8] && state.wave !== 1 && crown[6] >= 10
                               ? 'M   •   Trade with the traveling merchant'
                               : state.wave === 0 && k[4] < 10 && order === 0
@@ -383,6 +398,40 @@ export function hud(api, changeView, decree, toggleQuality, command) {
           } else if (!msg && state.wave === 2 && here < 0) msg = 'G • View optional banner posts';
         }
       }
+      if (w && k[7] && !down && !danger && !foe && !baron) {
+        const spotted = w.armies
+          .filter((g) => g.flag)
+          .sort((a, b) => distance(a, { x: k[3], z: k[4] }) - distance(b, { x: k[3], z: k[4] }));
+        const g = spotted[0];
+        if (g) {
+          const def = armies[g.type],
+            range = Math.round(Math.hypot(g.x - k[3], g.z - k[4]));
+          if (w.practice || range < 18) {
+            put(region, def.name);
+            put(title, g.order === 'dropped' ? 'Seize the banner' : def.leader + ' • ' + g.order);
+            if (g.order === 'dropped')
+              msg =
+                'Walk to the gold ring • ' +
+                range +
+                ' m' +
+                (g.men.length ? ' • ' + g.men.length + ' surrendering' : '');
+            else if (!state.reward) msg = def.cry + '  •  Defeat the officer and take the flag';
+          }
+        } else if (w.practice) {
+          put(title, w.armies.length ? 'Find the last sighting' : 'Finish the stragglers');
+        }
+      }
+      if (
+        spoils &&
+        state.wave !== 1 &&
+        k[7] &&
+        !danger &&
+        !down &&
+        !baron?.[11] &&
+        !foe?.[11] &&
+        state.reward?.endsWith('defeated')
+      )
+        msg = spoils;
       put(
         cue,
         finished || !choice.hidden

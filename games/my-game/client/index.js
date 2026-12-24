@@ -1,3 +1,4 @@
+import { armies } from '../shared/armies.js';
 import { adventureBounds, skirmishBounds } from '../shared/adventure.js';
 import { ragdoll } from './ragdoll.js';
 import { defineClientGame, Input, sfx, h, lerp, lerpAngle } from '/client/kit/index.js';
@@ -140,7 +141,7 @@ export default defineClientGame({
         seen.add(id);
         let f = units.get(id);
         if (!f) {
-          f = figure(scene, slot, kind, kind === 'baron' && z < -150);
+          f = figure(scene, slot, kind, kind === 'baron' && z < -150, u[12], u[13]);
           f.x = x;
           f.z = z;
           f.air = 0;
@@ -148,8 +149,8 @@ export default defineClientGame({
           f.angle = u[6];
           units.set(id, f);
         }
-        if (kind === 'king' && slot !== own[1] && !f.tag) {
-          f.tag = h('div.tag', { style: { '--banner': kingdoms[slot][1] } });
+        if ((u[12] || (kind === 'king' && slot !== own[1])) && !f.tag) {
+          f.tag = h('div.tag', { style: { '--banner': u[12] ? armies[u[12]].color : kingdoms[slot][1] } });
           ui.panel.append(f.tag);
         } else if (slot === own[1] && f.tag) {
           f.tag.remove();
@@ -157,7 +158,11 @@ export default defineClientGame({
         }
         if (f.tag) {
           const player = s.crowns.find((c) => c[1] === slot);
-          const label = u[7] ? (api.player(player?.[0])?.name ?? kingdoms[slot][0]) : 'Rescue!';
+          const label = u[12]
+            ? armies[u[12]].leader
+            : u[7]
+              ? (api.player(player?.[0])?.name ?? kingdoms[slot][0])
+              : 'Rescue!';
           if (f.tag.textContent !== label) f.tag.textContent = label;
         }
         if (f.data && u[10] && !f.data[10] && id === key[0]) sfx.play('hurt', { volume: 0.4 });
@@ -338,7 +343,12 @@ export default defineClientGame({
         f.root.position.set(f.x, y + f.air, f.z);
         f.root.rotation.y = f.angle;
         f.body.position.y = (kind === 'boss' ? 0.55 : 0) + Math.abs(Math.sin(f.gait)) * 0.115;
-        f.body.rotation.z = f.air > 0.15 ? Math.sin(now * 12) * 0.69 : Math.sin(f.gait) * 0.048;
+        f.body.rotation.z =
+          f.air > 0.15
+            ? Math.sin(now * 12) * 0.69
+            : f.data[12]
+              ? 0.14 * Math.sin(now * 8)
+              : Math.sin(f.gait) * 0.048;
         f.body.rotation.x = wind ? 0.29 : 0;
         // Spin around the torso during the host's launch arc, then settle upright.
         if (air > 0 && !f.tumble) {
@@ -428,9 +438,13 @@ export default defineClientGame({
       for (const f of units.values())
         if (f.tag) {
           projected.copy(f.root.position);
-          projected.y += f.data[7] ? 3.24 : 1.2;
+          projected.y += f.data[12] ? 4.55 : f.data[7] ? 3.24 : 1.2;
           projected.project(camera);
-          f.tag.hidden = projected.z > 1 || Math.abs(projected.x) > 1 || projected.y > 0.75;
+          f.tag.hidden =
+            (f.data[12] && !state.world?.armies.some((g) => g.leader === f.data[0])) ||
+            projected.z > 1 ||
+            Math.abs(projected.x) > 1 ||
+            projected.y > 0.75;
           f.tag.style.transform =
             'translate(' +
             ((projected.x + 1) * stage.width) / 2 +

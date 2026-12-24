@@ -1,3 +1,4 @@
+import { armies } from '../shared/armies.js';
 import { forts, captureRadius, caches, roadX, camps, prisoner, mill } from '../shared/adventure.js';
 import { blastRadius, slamRadius } from '../shared/enemies.js';
 import { THREE as T } from '/client/kit/three.js';
@@ -560,7 +561,55 @@ function crown(m, y) {
   }
 }
 
-export function figure(scene, slot, kind, duke = false) {
+function stupidHat(m, hat) {
+  const yolk = 0xffb422,
+    red = 0xe32842;
+  const ball = (c, x, y, z, r) => m.add('rock', c, x, y, z, r, r, r);
+  m.add('drum', gold, 0, 1.64, 0, 1.1, 0.19, 1.1);
+  if (['duck', 'chicken', 'goose'].includes(hat)) {
+    const color = hat === 'duck' ? yolk : cream;
+    ball(color, 0, 1.92, 0, 1.05);
+    const y = hat === 'goose' ? 2.96 : 2.26;
+    if (hat === 'goose') m.add('drum', cream, 0, 2.41, -0.24, 0.43, 1.22, 0.43);
+    ball(color, 0, y, -0.3, 0.87);
+    m.box(0xff7916, 0, y - 0.08, -0.79, 0.65, 0.18, 0.64);
+    for (const d of [-1, 1]) {
+      ball(cream, d * 0.23, y + 0.06, -0.63, 0.32);
+      ball(dark, d * 0.23, y + 0.06, -0.78, 0.16);
+      m.add('rock', color, d * 0.54, 1.99, 0, 0.63, 0.25, 0.56, d * 0.58);
+    }
+    if (hat === 'chicken') for (let j = -1; j <= 1; j++) ball(red, 0, 2.69, -0.3 + j * 0.19, 0.28);
+  } else if (hat === 'stack' || hat === 'cake') {
+    for (let j = 0; j < 5; j++)
+      m.add(
+        'drum',
+        hat === 'stack' ? (j % 2 ? 0xd58024 : 0xffbb57) : j % 2 ? cream : 0xe94281,
+        j * 0.039,
+        1.83 + j * 0.19,
+        0,
+        1.44,
+        0.21,
+        1.44,
+      );
+    if (hat === 'stack') m.box(0xffed61, 0.16, 2.77, 0, 0.54, 0.15, 0.5);
+    else
+      for (const a of [-0.4, 0, 0.4]) {
+        m.box(cream, a, 2.85, 0, 0.09, 0.42, 0.09);
+        ball(yolk, a, 3.11, 0, 0.17);
+      }
+  } else if (hat === 'plunger') {
+    m.add('cone', red, 0, 1.97, 0, 1.52, 0.84, 1.52);
+    m.add('drum', oak, 0, 2.63, 0, 0.19, 1.27, 0.19);
+    m.add('drum', red, 0, 3.2, 0, 0.42, 0.22, 0.42);
+  } else if (hat === 'fuse') {
+    ball(dark, 0, 2.25, 0, 1.33);
+    m.box(oak, 0.17, 2.98, 0, 0.13, 0.65, 0.13, -0.56);
+    for (let i = 0; i < 4; i++) m.box(i % 2 ? red : yolk, 0.34, 3.26, 0, 0.12, 0.81, 0.11, i * 0.78);
+  } else for (let j = 0; j < 3; j++) crown(m, 1.75 + j * 0.53);
+  // All officers have enormous waxed moustaches.
+  for (const d of [-1, 1]) m.add('rock', 0x592543, d * 0.36, 1.04, -0.59, 0.93, 0.32, 0.27, d * 0.31);
+}
+export function figure(scene, slot, kind, duke = false, command, crew) {
   const king = kind === 'king',
     boss = kind === 'boss',
     wizard = kind === 'wizard',
@@ -568,10 +617,13 @@ export function figure(scene, slot, kind, duke = false) {
     jester = kind === 'jester',
     cheese = kind === 'cheese',
     enemy = slot < 0;
-  const c = enemy
-      ? ({ archer: 0x15816c, bomber: 0xf66821, shield: 0x4565a4, baron: duke ? 0x4e2d86 : 0x911043 }[kind] ??
-        0x9f1d42)
-      : kingdoms[slot][1],
+  const c = command
+      ? armies[command].color
+      : enemy
+        ? ({ archer: 0x15816c, bomber: 0xf66821, shield: 0x4565a4, baron: duke ? 0x4e2d86 : 0x911043 }[
+            kind
+          ] ?? 0x9f1d42)
+        : kingdoms[slot][1],
     armor = enemy ? 0x313047 : 0xb7cbd7;
   const root = group(scene),
     body = group(root),
@@ -752,10 +804,28 @@ export function figure(scene, slot, kind, duke = false) {
     sword.add('cone', king ? 0xf6bc72 : cream, 0, 1.17, 0, 0.21, 0.21, 0.13);
     sword.box(oak, 0, -0.05, 0, 0.105, 0.36, 0.1);
   }
+  if (command) stupidHat(m, armies[command].hat);
+  if (crew) {
+    const trim = armies[crew].color;
+    m.add('drum', trim, 0, 1.46, 0, 1.08, 0.18, 1.08);
+    if (['hunt', 'scout', 'caravan'].includes(crew)) {
+      // Even the foot soldiers have unfortunate beaks.
+      m.box(0xff941e, 0, 1.1, -0.64, 0.56, 0.16, 0.45);
+      for (const d of [-1, 1]) m.box(0xffad2e, d * 0.21, 0.13, -0.27, 0.32, 0.14, 0.52);
+    } else if (crew === 'rival') m.add('cone', trim, 0, 1.98, 0, 0.73, 1.13, 0.73, 0.18);
+    else if (crew === 'legion') {
+      m.box(cream, 0, 1.87, 0, 0.16, 0.63, 0.16);
+      m.add('gem', 0xff8828, 0, 2.28, 0, 0.24, 0.46, 0.24);
+    } else if (crew === 'patrol') m.add('drum', 0xef9c36, 0, 1.73, 0, 1.22, 0.2, 1.22);
+    else if (crew === 'reclaim') {
+      m.add('cone', 0xd73140, 0, 1.88, 0, 0.89, 0.47, 0.89);
+      m.box(oak, 0, 2.23, 0, 0.15, 0.6, 0.15);
+    } else m.add('gem', gold, 0, 1.96, 0, 0.47, 0.77, 0.47);
+  }
   const suit = m.build(body),
     weapon = sword.build(body, 0.49, 0.68, -0.28);
   weapon.rotation.z = -0.23;
-  const scale = boss ? 1.67 : kind === 'baron' ? 1.49 : king ? 1.12 : 0.84;
+  const scale = command ? 1.24 : boss ? 1.67 : kind === 'baron' ? 1.49 : king ? 1.12 : 0.84;
   body.scale.setScalar(scale);
   if (boss) {
     const pony = new Model();
@@ -1010,6 +1080,71 @@ export function battlefield(scene) {
       chest.rotation.y = x < 0 ? 0.3 : -0.3;
     }
     if (state.world) {
+      for (const g of state.world.armies) {
+        if (!g.flag) continue;
+        const def = armies[g.type],
+          dropped = g.order === 'dropped';
+        const carried = ['march', 'flee', 'recall'].includes(g.order);
+        const [x, z, air] = g.flag;
+        const banner = get('opposition' + g.id, () => {
+          const m = new Model();
+          pennant(m, 0, 0, 0, def.color, 1.34, 1);
+          m.add('rock', gold, 0, 4.14, 0, 0.46, 0.46, 0.46);
+          return m.build(scene);
+        });
+        banner.position.set(
+          x + (carried ? 1 : 0),
+          height(x, z) + air + (dropped ? 0.2 * Math.sin(now * 5) + 0.35 : 0),
+          z,
+        );
+        banner.rotation.z = dropped ? -0.58 : g.order === 'throw' ? now * 8 : 0.07 * Math.sin(now * 4);
+        if (dropped) {
+          const ring = get('loot' + g.id, () => {
+            const m = new Model();
+            for (let j = 0; j < 12; j++)
+              m.add(
+                'gem',
+                gold,
+                Math.sin(j * 0.524) * 1.58,
+                0.27,
+                Math.cos(j * 0.524) * 1.58,
+                0.3,
+                0.53,
+                0.3,
+              );
+            return m.build(scene);
+          });
+          ring.position.set(x, height(x, z), z);
+          ring.rotation.y = now;
+          for (const [i, v] of g.men.entries()) {
+            const o = get('volunteer' + g.id + '-' + i, () => {
+              const m = new Model();
+              m.box(def.color, 0, 0.51, 0, 0.68, 0.72, 0.54);
+              m.add('rock', 0xffc997, 0, 1, 0, 0.78, 0.72, 0.69);
+              for (const d of [-1, 1]) {
+                m.box(dark, d * 0.14, 1, 0.3, 0.09, 0.1, 0.07);
+                m.box(def.color, d * 0.42, 0.94, 0, 0.19, 0.81, 0.19, -d * 0.45);
+              }
+              m.box(oak, 0.62, 1.39, 0, 0.07, 1.87, 0.07);
+              m.box(0xffffff, 1.04, 2.05, 0, 0.89, 0.59, 0.08);
+              return m.build(scene);
+            });
+            o.position.set(v.x, height(v.x, v.z), v.z);
+            o.rotation.z = Math.sin(now * 6 + i) * 0.14;
+          }
+        }
+        if (g.type === 'caravan' && !dropped) {
+          const wagon = get('tax' + g.id, () => {
+            const m = new Model();
+            m.box(oak, 0, 0.58, 0, 1.68, 0.38, 1.4);
+            for (const d of [-1, 1]) m.add('drum', dark, d * 0.87, 0.46, 0, 0.85, 0.18, 0.85, Math.PI / 2);
+            for (let j = 0; j < 7; j++)
+              m.add('rock', gold, 0.46 * Math.cos(j), 0.9 + j * 0.06, 0.42 * Math.sin(j), 0.64, 0.63, 0.63);
+            return m.build(scene);
+          });
+          wagon.position.set(g.x, height(g.x, g.z - 1.7), g.z - 1.7);
+        }
+      }
       const { wounded, freed, hazards } = state.world;
       for (const [i, f] of forts.entries()) {
         const [owner, progress] = state.world.posts[i];

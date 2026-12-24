@@ -12,6 +12,27 @@ In the lobby, choose **Adventure** for a continuous journey or **Skirmish** for 
 4. Defeat the guards and **Baron Bonk** beyond the second camp. In the Wildlands, clear **Mushroom Marsh** or **Cheese Ridge** and regroup at **Duke Dumpling**.
 5. After defeating the Duke, enter the Black Kingdom. Break through **Iron Gate** and fight the **Black Knight** at the castle. His defeat ends the adventure for everyone, even if a side fight is still active.
 
+### Roaming armies
+
+In the Adventure lobby, select **Roaming armies**. **Wandering armies** sends a scout or patrol after the bridge, then dispatches armies at major milestones or after 60 seconds. **Rapid dispatches** cuts that interval to 15 seconds. Up to two commanders can be active. **Off** keeps the original encounters. Skirmish ignores this setting.
+
+For a specific playtest, choose one of the eight **Test** entries. That army replaces the bridge defenders for one encounter. The adventure continues afterward without more wandering armies. Enable **Little Kings** to practice with automatic crown rescues.
+
+| Army | Commander | What to watch for |
+| --- | --- | --- |
+| Scouting Party | Sir Runsalot | A chicken hat, a hasty retreat and an alert to nearby columns |
+| Royal Patrol | General Pancake | A defensive circle and a flip that can launch his own soldiers |
+| King Hunters | The Duke of Ducks | A beaked hunting party that favors isolated kings |
+| Reclamation Army | Lord Plunger | Marches toward a friendly bonus post and guards it. Ownership stays with you. |
+| Reinforcement Column | Captain Catastrophe | Heads for an active fight and sometimes bombs his own feet |
+| Treasure Caravan | The Tax Goose | A fleeing wagon worth 30 gold per king |
+| Royal Legion | Sir Cumference | A birthday cake, 14 followers and a powerful knockback |
+| Rival King | King Me the Third | Three crowns and alternating charges and defensive circles |
+
+The enemy follows its officer’s physical flag. Watch for the throw, charge and recall. On the map, **!** marks a sighting, **?** marks the last known position and **$** marks loot. Every king shares sightings.
+
+Defeat the moustached officer first. Survivors can run away, fight on or wave white flags. Walk your king into the gold ring around the dropped flag. It becomes collectible after 1.25 seconds and expires after 30 seconds. Each captured banner pays 10 gold per king, or 30 for the caravan. The finder can recruit up to two surviving volunteers per flag and six per adventure. Shield bearers become Knights, archers become Wizards, bandits become Jesters and bombers become Cheesemongers.
+
 ### Optional banner posts
 
 Walk into a gold circle, recall with **R** and tap **Q**. Defend the planted banner for five seconds. Enemies inside pause the capture. Removing the last guard banner resets it. A charge throw does not claim a post. Once the flag changes color, recall your banner and move on. Allies can take different posts at the same time.

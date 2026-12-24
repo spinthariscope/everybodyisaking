@@ -1,3 +1,5 @@
+import { roamingOptions } from './shared/armies.js';
+import { marches } from './shared/march.js';
 import {
   adventureBounds,
   forts,
@@ -69,6 +71,7 @@ export default defineGame({
       default: 'mixed',
       options: enemyOptions.map((o) => (o.value === 'mixed' ? { ...o, label: 'Mixed patrol' } : o)),
     },
+    roaming: { label: 'Roaming armies • Adventure', default: 'mixed', options: roamingOptions },
     showcase: { label: 'Playtest • all five classes', default: true },
     gentle: { label: 'Little Kings • half damage and automatic rescues', default: false },
   },
@@ -130,10 +133,10 @@ export default defineGame({
     rotating.splice(Math.floor(Math.random() * rotating.length), 1);
     const offers = ['knight', ...rotating, ...(special ? ['cheese'] : []), 'feast'];
     const canTrade = (s) => living(s.k) && (wave === 1 || (!s.k.y && distance(s.k, cart) <= tradeRange));
-    function award(reason, at) {
-      earnings += 10;
-      for (const squad of squads.values()) squad.gold += 10;
-      reward = { reason, until: ctx.time + 2.6 };
+    function award(reason, at, amount = 10) {
+      earnings += amount;
+      for (const squad of squads.values()) squad.gold += amount;
+      reward = { reason, amount, until: ctx.time + 2.6 };
       effects.push(['coin', rnd(at.x), rnd(at.z)]);
     }
     function travel(friends, dt) {
@@ -203,7 +206,10 @@ export default defineGame({
         [3.3, 4],
         [-2.3, 6],
         [2.3, 6],
-      ][s.troops.length];
+      ][s.troops.length] ?? [
+        (((s.troops.length - 14) % 5) - 2) * 1.6,
+        7.4 + Math.floor((s.troops.length - 14) / 5) * 1.5,
+      ];
       const u = unit(s.k.slot, kind, s.k.x + dx, s.k.z + dz, classes[kind].hp);
       Object.assign(u, { dx, dz });
       s.troops.push(u);
@@ -213,6 +219,19 @@ export default defineGame({
       recruit(s, 'knight');
     }
 
+    const roaming = marches({
+      mode: adventure ? (ctx.settings.roaming ?? 'mixed') : 'off',
+      enemies,
+      unit,
+      stepTo,
+      enemyTurn,
+      award,
+      recruit,
+      stages,
+      posts,
+      launchBody,
+      shoot,
+    });
     function join(p) {
       if (squads.has(p.id)) {
         squads.get(p.id).active = true;
@@ -251,7 +270,7 @@ export default defineGame({
         recruit(s, kind);
 
       const count = [...squads.values()].filter((s) => s.active).length;
-      if (count > peak && wave === 0) {
+      if (count > peak && wave === 0 && !roaming.practice) {
         const line = formation(mode, peak > 0).map((kind) =>
           adventure && mode === 'mixed' && kind === 'baron' ? 'bandit' : kind,
         );
@@ -358,7 +377,7 @@ export default defineGame({
         nz = length ? dz / length : Math.cos(to.id);
       if (push && living(to)) launchBody(to, nx, nz, push);
       if (!living(to)) {
-        if (to.slot < 0 && wave === 0 && !firstDefeat) {
+        if (to.slot < 0 && !to.column && wave === 0 && !firstDefeat) {
           firstDefeat = true;
           award('First foe down', to);
         }
@@ -492,8 +511,7 @@ export default defineGame({
       u.bounce = speed >= 6;
     }
 
-    function shoot(u, v) {
-      const bomb = u.kind === 'bomber';
+    function shoot(u, v, bomb = u.kind === 'bomber') {
       const duration = bomb ? 1.55 : Math.max(0.25, distance(u, v) / 16);
       shots.push({ bomb, source: point(u), ...point(v), at: ctx.time + duration, duration });
       u.ready = ctx.time + (bomb ? 3.9 : 1.85);
@@ -723,6 +741,7 @@ export default defineGame({
       +(u.swing > ctx.time),
       +(u.hurt > ctx.time),
       +(u.wind > ctx.time),
+      ...(u.command ? [u.command] : u.crew ? [null, u.crew] : []),
     ];
     function packBanner(s) {
       const b = s.banner,
@@ -907,14 +926,15 @@ export default defineGame({
       const allies = friends.flatMap((s) => [s.k, ...s.troops]).filter(living);
       for (const s of friends) soldiers(s, allies, dt);
       projectiles(allies, dt);
-      for (const u of enemies) if (living(u)) enemyTurn(u, allies, dt);
+      if (adventure) roaming.tick(ctx.time, wave, friends, allies.filter(living), dt);
+      for (const u of enemies) if (living(u) && (!u.column || u.stand)) enemyTurn(u, allies, dt);
       const active = [...allies, ...enemies.filter(living)];
       if (adventure && wave > 0) hazards(active);
       physics(active, dt);
       const fallen = friends.every((s) => !living(s.k));
       let result;
       if (fallen && !ctx.settings.gentle) result = 'The crowns have fallen';
-      else if (wave === 0 && !enemies.some(living)) {
+      else if (wave === 0 && !enemies.some(living) && !roaming.pending()) {
         shots.length = 0;
         wave = 1;
         stages[0] = 2;
@@ -941,6 +961,9 @@ export default defineGame({
         world: adventure
           ? {
               stages: [...stages],
+              armies: roaming.snapshot(ctx.time),
+              practice: roaming.practice && wave === 0,
+              claim: roaming.claim(ctx.time),
               posts: posts.map((p) => [p.owner, rnd(p.progress)]),
               freed,
               secondStop,
@@ -975,6 +998,7 @@ export default defineGame({
         ]),
         opened: [...opened],
         merchant: { x: rnd(cart.x), z: rnd(cart.z), offers },
+        rewardGold: reward?.amount ?? 10,
         reward: reward && reward.until > ctx.time ? reward.reason : null,
         earnings,
         shots: shots.map((s) => [

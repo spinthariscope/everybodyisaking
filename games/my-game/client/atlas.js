@@ -35,7 +35,7 @@ export function atlas() {
     },
     canvas,
     ledger,
-    h('span.legend', 'Ring = you · Red dots = wounded\n+ Camp · M Merchant · $ Gold'),
+    h('span.legend', '! Army · ? Last sighting · Ring = you\n+ Camp · M Merchant · $ Gold'),
     label,
   );
   const c = canvas.getContext('2d');
@@ -206,6 +206,16 @@ export function atlas() {
     if (button.classList.contains('large')) {
       const summary = 'BANNER POSTS   •   Q\n\n' + guide;
       if (ledger.textContent !== summary) ledger.textContent = summary;
+    }
+    for (const g of w.armies) {
+      const x = X(g.x),
+        y = Y(g.z),
+        lost = g.order === 'lost',
+        loot = g.order === 'dropped';
+      dot(x, y, 8, lost ? '#796b73' : loot ? '#fed24e' : '#a32044', cream);
+      c.fillStyle = loot ? ink : cream;
+      c.font = 'bold 12px sans-serif';
+      c.fillText(lost ? '?' : loot ? '$' : '!', x, y + 4);
     }
     const cart = state.merchant;
     text('M', X(cart.x), Y(cart.z), 11);

@@ -1,3 +1,4 @@
+import { armies } from '../shared/armies.js';
 import { forts } from '../shared/adventure.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,10 +8,17 @@ import { landingPoint, throwRange } from '../shared/companies.js';
 import bot from '../bot.js';
 import { movementPreview } from '../client/motion.js';
 
-function room(n = 1, gentle = false, showcase = true, opposition = 'mixed', journey = 'skirmish') {
+function room(
+  n = 1,
+  gentle = false,
+  showcase = true,
+  opposition = 'mixed',
+  journey = 'skirmish',
+  roaming = 'off',
+) {
   const ctx = {
     time: 0,
-    settings: { gentle, showcase, opposition, journey },
+    settings: { gentle, showcase, opposition, journey, roaming },
     addStat() {},
     broadcast(t, state) {
       this.state = state;
@@ -83,8 +91,8 @@ test('an idle crown cannot drift indefinitely after losing input', () => {
   assert.equal(king()[3], x);
 });
 
-function automatedParty(n, journey = 'adventure') {
-  const party = room(n, false, true, 'mixed', journey);
+function automatedParty(n, journey = 'adventure', roaming = 'off') {
+  const party = room(n, false, true, 'mixed', journey, roaming);
   const { players, send, tick } = party;
   const brains = [];
   players.forEach((p, i) =>
@@ -559,3 +567,81 @@ for (const [j, f] of forts.entries())
       assert.ok(seen);
     }
   });
+
+for (const [type, def] of Object.entries(armies)) {
+  test('roaming playtest • ' + def.name + ' • steal the flag and convert survivors', () => {
+    const { advance, ctx } = automatedParty(1, 'adventure', type);
+    const first = ctx.state;
+    assert.equal(first.world.armies[0].type, type);
+    assert.equal(first.units.filter((u) => u[1] === -1).length, def.line.length + 1);
+    assert.equal(first.units.filter((u) => u[12] === type).length, 1);
+    const phases = new Set();
+    let volunteers = 0;
+    for (let i = 0; i < 600 && !ctx.result && !ctx.state.wave; i++) {
+      const s = advance();
+      const g = s.world.armies[0];
+      if (!g) continue;
+      phases.add(g.order);
+      if (g.order === 'dropped') volunteers = Math.max(volunteers, g.men.length);
+    }
+    assert.equal(ctx.state.wave, 1);
+    assert.ok(phases.has('march') && phases.has('dropped'));
+    if (['hunt', 'legion', 'relief', 'rival'].includes(type))
+      assert.ok(phases.has('throw') && phases.has('charge'));
+    if (['caravan', 'scout'].includes(type)) assert.ok(phases.has('flee'));
+    if (['reclaim', 'patrol'].includes(type)) assert.ok(phases.has('guard'));
+    assert.ok(volunteers > 0 && volunteers <= 2);
+    assert.equal(
+      ctx.state.units.filter((u) => u[1] === 0).length + ctx.state.world.wounded.length,
+      6 + volunteers,
+    );
+    assert.equal(
+      ctx.state.crowns[0][6],
+      (type === 'caravan' ? 30 : 10) + 10 + ctx.state.opened.filter(Boolean).length * 10,
+    );
+  });
+}
+test('army sightings freeze out of sight and update on rediscovery', () => {
+  const { tick, send } = room(1, true, true, 'mixed', 'adventure', 'reclaim');
+  let s = tick();
+  for (let i = 0; i < 60; i++) {
+    send(0, 'input', { x: 1, z: 0 });
+    s = tick();
+  }
+  assert.equal(s.world.armies[0].order, 'lost');
+  assert.deepEqual(tick(15).world.armies[0], s.world.armies[0]);
+  for (let i = 0; i < 210; i++) {
+    send(0, 'input', { x: -0.64, z: -1 });
+    s = tick();
+    if (s.world.armies[0].order !== 'lost') break;
+  }
+  assert.notEqual(s.world.armies[0].order, 'lost');
+});
+
+test('two kings share a captured flag reward and only its finder recruits', () => {
+  const { advance, ctx } = automatedParty(2, 'adventure', 'legion');
+  for (let i = 0; i < 600 && !ctx.state.wave; i++) advance();
+  const { world, units, crowns, opened } = ctx.state;
+  assert.equal(ctx.state.wave, 1);
+  assert.ok(world.claim.joined >= 1);
+  for (const c of crowns) {
+    const total =
+      units.filter((u) => u[1] === c[1]).length + world.wounded.filter((u) => u[1] === c[1]).length;
+    assert.equal(total, 6 + (world.claim.slot === c[1] ? world.claim.joined : 0));
+    assert.equal(c[6], 20 + opened.filter(Boolean).length * 10);
+  }
+});
+test('normal dispatch waits for the bridge and begins with a scout or patrol', () => {
+  const { advance, ctx } = automatedParty(1, 'adventure', 'mixed');
+  for (let i = 0; i < 500; i++) {
+    const s = advance();
+    if (s.wave < 2) assert.deepEqual(s.world.armies, []);
+    if (s.world.armies.length) break;
+  }
+  assert.ok(['scout', 'patrol'].includes(ctx.state.world.armies[0].type));
+});
+test('Skirmish ignores roaming practice selections', () => {
+  const { ctx } = room(1, false, true, 'mixed', 'skirmish', 'rival');
+  assert.equal(ctx.state.world, null);
+  assert.ok(!ctx.state.units.some((u) => u[12]));
+});

@@ -14,10 +14,19 @@ export default {
       const goal = sites[stage];
       const foe = units
         .filter(
-          (u) => u[1] === -1 && (!world || dist(u) < 18 || Math.hypot(u[3] - goal.x, u[4] - goal.z) < 17),
+          (u) =>
+            u[1] === -1 &&
+            (!world || world.practice || dist(u) < 18 || Math.hypot(u[3] - goal.x, u[4] - goal.z) < 17),
         )
         .sort((a, b) => dist(a) - dist(b))[0];
-      const target = save || foe || (world && stage ? [0, 0, 'road', goal.x, goal.z] : null);
+      const dropped = world?.armies?.find(
+        (g) => g.order === 'dropped' && Math.hypot(me[3] - g.x, me[4] - g.z) < 18,
+      );
+      const target =
+        save ||
+        (dropped ? [0, 0, 'flag', dropped.x, dropped.z] : null) ||
+        foe ||
+        (world && stage ? [0, 0, 'road', goal.x, goal.z] : null);
       const banner = self[5];
       if ((save || !foe) && banner.planted) api.send('recall');
       else if (
