@@ -1,6 +1,6 @@
 // World units are metres. North (toward the castle) is negative Z.
 export const kingSpeed = 6.7;
-export const orders = ['Guard', 'Attack', 'Gather'];
+export const orders = ['Follow', 'Charge', 'Guard'];
 export const kingdoms = [
   ['Azure', '#2266ef', 'diamond'],
   ['Rose', '#ef3865', 'heart'],

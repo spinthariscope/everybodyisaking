@@ -1,5 +1,5 @@
 import { THREE as T } from '/client/kit/three.js';
-import { piles, standards, radius } from '../shared/companies.js';
+import { chests, standards, radius } from '../shared/companies.js';
 import { kingdoms, ground, height, span, catapult } from '../shared/field.js';
 
 const gold = 0xffc338,
@@ -613,32 +613,68 @@ export function battlefield(scene) {
   boundary.geometry.setAttribute('position', points);
   boundary.frustumCulled = false;
   scene.add(boundary);
-  const makeCoins = () => {
+  const makeChest = () => {
     const m = new Model();
-    for (const i of [-1, 0, 1]) {
-      m.add('drum', 0xd77d14, i * 0.34, i === 0 ? 0.36 : 0.2, 0, 0.52, i === 0 ? 0.72 : 0.4, 0.52);
-      m.add('drum', 0xffdb39, i * 0.34, i === 0 ? 0.74 : 0.42, 0, 0.56, 0.09, 0.56);
+    m.box(dark, 0, 0.43, 0, 1.48, 0.75, 1);
+    m.box(oak, 0, 0.42, 0, 1.53, 0.55, 1.03);
+    m.add('drum', 0xb65c2e, 0, 0.77, 0, 1.02, 1.5, 1.02, Math.PI / 2);
+    for (const x of [-0.56, 0.56]) {
+      m.box(gold, x, 0.52, 0, 0.14, 0.92, 1.09);
+      m.add('drum', gold, x, 0.77, 0, 1.06, 0.14, 1.06, Math.PI / 2);
     }
-    m.add('gem', 0xffed63, 0, 1.16, 0, 0.42, 0.61, 0.42);
+    m.box(gold, 0, 0.69, 0.55, 0.35, 0.37, 0.12);
+    m.box(dark, 0, 0.69, 0.62, 0.08, 0.17, 0.04);
+    m.add('gem', 0xffec69, 0, 1.85, 0, 0.53, 0.8, 0.53);
+    return m.build(scene);
+  };
+  const makeMerchant = () => {
+    const m = new Model(),
+      plum = 0x922253,
+      red = 0xdb3d50;
+    m.box(oak, 0, 1, 0, 2.8, 0.95, 1.55);
+    m.box(0xe19747, 0, 1.5, 0, 3, 0.18, 1.84);
+    for (const x of [-1.15, 1.15]) {
+      m.box(oak, x, 2.13, 0, 0.14, 2.6, 0.14);
+      for (const z of [-0.8, 0.8]) {
+        m.add('drum', dark, x, 0.55, z, 1.1, 0.24, 1.1, 0, Math.PI / 2);
+        m.add('drum', 0xcb7333, x, 0.55, z, 0.82, 0.29, 0.82, 0, Math.PI / 2);
+        m.add('drum', gold, x, 0.55, z, 0.27, 0.36, 0.27, 0, Math.PI / 2);
+      }
+    }
+    // A striped awning with scalloped trim over the shopkeeper.
+    for (let i = -3; i <= 3; i++) {
+      const c = i % 2 ? red : cream;
+      m.box(c, i * 0.48, 3.27, 0, 0.49, 0.17, 2.32, 0, 0.12);
+      m.add('cap', c, i * 0.48, 2.98, 1.07, 0.5, 0.35, 0.24);
+    }
+    m.add('cap', plum, 0, 1.83, 0, 0.92, 0.77, 0.78);
+    m.add('rock', 0xffba80, 0, 2.24, 0.06, 0.93, 0.91, 0.9);
+    m.add('drum', plum, 0, 2.61, 0, 1.12, 0.19, 1.03);
+    m.add('cap', red, 0, 2.78, 0, 0.85, 0.32, 0.78);
+    m.add('gem', gold, 0, 2.67, 0.54, 0.26, 0.3, 0.12);
+    for (const d of [-1, 1]) {
+      m.box(dark, d * 0.15, 2.31, 0.48, 0.085, 0.12, 0.075);
+      m.add('rock', cream, d * 0.16, 2.09, 0.49, 0.45, 0.21, 0.26, d * 0.24);
+    }
+    m.add('gem', 0x62e9e3, -0.9, 1.91, 0.52, 0.54, 0.71, 0.48);
+    for (let i = 0; i < 4; i++) m.add('drum', gold, 0.87, 1.65 + i * 0.1, 0.5, 0.45, 0.09, 0.45);
+    m.add('drum', gold, 0, 3.91, 0, 0.99, 0.24, 0.99, 0, Math.PI / 2);
+    m.add('gem', cream, 0, 3.91, 0.15, 0.43, 0.63, 0.12);
     return m.build(scene);
   };
   return (state, own, units, now) => {
     for (const o of objects.values()) o.visible = false;
     boundary.visible = false;
-    for (const [i, [x, z]] of piles.entries()) {
-      if (!state.stock[i]) continue;
-      const o = get('gold' + i, makeCoins);
-      o.position.set(x, height(x, z), z);
-      o.rotation.y = Math.sin(now * 2) * 0.35;
+    for (const [i, { x, z }] of chests.entries()) {
+      if (state.opened[i]) continue;
+      const chest = get('chest' + i, makeChest);
+      chest.position.set(x, height(x, z), z);
+      chest.rotation.y = x < 0 ? 0.3 : -0.3;
     }
-    for (const f of units.values()) {
-      if (f.data[12]) {
-        const bag = get('bag' + f.data[0], makeCoins);
-        bag.scale.setScalar(0.55);
-        bag.position.copy(f.root.position);
-        bag.position.y += 2.5;
-      }
-    }
+    const cart = get('merchant', makeMerchant);
+    const { x: cx, z: cz } = state.merchant;
+    cart.position.set(cx, height(cx, cz), cz);
+    cart.rotation.y = 0.23;
     for (const c of state.crowns) {
       const b = c[5],
         order = c[2];
@@ -659,7 +695,7 @@ export function battlefield(scene) {
       );
       o.scale.setScalar(carried ? 1 : 1.2);
       o.rotation.z = b.flying ? -0.55 : 0.032 * Math.sin(now * 3);
-      if (c === own && (b.planted || order === 2)) {
+      if (c === own && b.planted && !b.flying) {
         boundary.visible = true;
         for (let i = 0; i < points.count; i++) {
           const angle = (i * Math.PI * 2) / points.count;

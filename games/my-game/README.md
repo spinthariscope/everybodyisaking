@@ -21,7 +21,7 @@ npm run play -- --game=my-game
 1. At [localhost:8080](http://localhost:8080/?game=my-game), choose **Everybody Is a King**. Enter a name and create a room. Enable **Little Kings** for half damage and automatic crown recovery.
 2. Open the invite link in a second window, or enter the six-character room code under **Join room**. Use a different name. Each player gets their own camera. Only the focused window takes keyboard input. For simultaneous play, use separate computers.
 3. Have the host press **Start match**. You can also start alone or add a bot in the lobby. All bots use the same tactics in this build.
-4. Walk down the hill together. Try throwing an Attack banner across the bridge while the other king guards the near bank. Next round, send both together. Compare which soldiers get through.
+4. Walk down the hill together. Try throwing a banner across the bridge while the other king guards the near bank. Next round, send both together. Compare which soldiers get through.
 
 ## Play on separate computers
 
@@ -62,11 +62,17 @@ Leave **Playtest • all five classes** enabled in the lobby for one of each cla
 | Chef | Tosses bread to the nearby ally with the lowest health percentage, including other kings. Each loaf heals up to 15 HP. Chefs never attack. |
 | Cheesemonger | Rolls giant wheels through both armies. Enemies take damage and allies get tossed without losing health. |
 
-Each king has one banner. Your entire army follows it. Throw the banner toward the bridge and press **2** to attack, then press **R** to regroup around the king.
+## One banner per king
 
-Gold is optional. It only buys a single extra recruit per king per match. Press **3** near a pile and wait for troops to deliver the gold. Open **M** to hire, then press **1** or **2** to resume fighting. You can finish the encounter without gathering.
+Your army follows the banner. Carry it to travel together, plant it to guard a spot, or throw it to charge. A recalled army disengages briefly to regroup around you. Press **M** to pick a perk. **Fortress** reduces incoming damage by 25% for troops in range. **Valor** increases troop damage by 25%. **Swift** increases troop movement speed by 25%.
 
-Use **M** to change your banner perk. **Fortress** reduces incoming damage by 25% for troops in range. **Valor** gives troops 25% more attack damage. **Fortune** doubles each gold delivery from 5 to 10. Piles are shared and can run out. Each king can hire one extra troop per battle, a Knight for 10 gold or an available Cheesemonger for 20.
+## Shared rewards and the traveling merchant
+
+Every king earns 10 gold for the first bandit defeated and 10 more for clearing the bridge. Each of the two treasure chests adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
+
+Look for the red and cream cart on the left as you descend. Press **M** within five metres of it to trade. The merchant crosses the river after the bandits fall. Everyone can also shop directly in the decree window before choosing a bonus. You can skip the shop and choose immediately.
+
+Each king can hire one recruit and buy one feast per battle. The cart always offers a Knight (10) and two randomly chosen classes from Wizard (15), Jester (15) and Chef (20). A rare Cheesemonger costs 20 when stocked. The feast (10) fully heals your surviving troops and king. Everyone sees the same goods and buying a recruit leaves it available for other players.
 
 ## Controls
 
@@ -74,12 +80,9 @@ Use **M** to change your banner perk. **Fortress** reduces incoming damage by 25
 | --- | --- |
 | WASD or arrows | Move. W heads toward the castle. Walk out of the river to swim ashore. |
 | M | Change banner perks and shop. The battle continues with the menu open. |
-| Q | Plant your banner at the king or retrieve it. Hold for 0.3 seconds and release to throw toward the cursor. |
-| Right click | Throw your banner up to 15 metres from the king. |
-| 1 | Guard a 5 metre radius around the banner. |
-| 2 | Attack enemies within 11 metres of the banner. |
-| 3 | Gather from gold piles within 8 metres of the banner. |
-| R | Recall your banner and return the army to Guard. |
+| Q | Plant to guard within 6 metres, or retrieve your banner. Hold for 0.3 seconds and release to throw toward the cursor. |
+| Right click | Throw up to 15 metres away to charge enemies within 11 metres of the landing point. |
+| R | Recall the banner even in flight and regroup around the king. |
 | Space or left click | Swing at a nearby target. Hold to keep fighting. |
 | E | Fire the catapult on the right bank. Everyone close to the basket can fly. |
 | F or FPS counter | Switch between Auto and Fast graphics. |
@@ -87,7 +90,7 @@ Use **M** to change your banner perk. **Fortress** reduces incoming damage by 25
 | Mouse wheel or two-finger scroll | Scroll down for tactical view and up for chase view. Momentum from one swipe keeps the selected view. |
 | Tab / Enter / Esc | Scores, chat and the multiplayer menu. |
 
-After the bandits fall, use 1–3 or click a decree. Every king chooses separately. Missing the 22-second window grants two knights. When the Black Knight winds up, get clear of the red circle. If a king falls, stand by the crown for 1.25 seconds. Losing every crown ends a Normal match. In Little Kings, a fallen king returns after four seconds.
+After the bandits fall, shop if you wish, then click a decree. Every king chooses separately. Missing the 22-second window grants two knights. When the Black Knight winds up, get clear of the red circle. If a king falls, stand by the crown for 1.25 seconds. Losing every crown ends a Normal match. In Little Kings, a fallen king returns after four seconds.
 
 ## Develop
 
@@ -101,7 +104,7 @@ Start with [the kit guide](../../docs/making-a-game.md). Run `npm run dev` from 
 | client/roster.js | Roster, banner perks and shop |
 | client/art.js | Procedural low-poly models and landscape |
 | client/index.js | Camera, interpolation, controls, effects and sound |
-| client/hud.js | Orders, objectives, decrees and results |
+| client/hud.js | Banner controls, objectives, decrees and results |
 | bot.js | Optional AI ally |
 | tests/greenlands.test.js | Gameplay regression tests |
 

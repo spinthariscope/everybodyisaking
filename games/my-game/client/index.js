@@ -37,15 +37,6 @@ export default defineClientGame({
         sfx.play('pickup');
       }
     };
-    function order(n) {
-      if (api.spectating || done || !key?.[7]) return;
-      if (choose()) {
-        if (n < 3) decree(n + 1);
-        return;
-      }
-      api.send('order', n);
-      sfx.play('score', { pitch: n === 1 ? 0.75 : 1.18, volume: 0.55 });
-    }
     const change = (next = !high) => {
       if (high === next) return;
       high = next;
@@ -55,7 +46,7 @@ export default defineClientGame({
       if (api.spectating || done || !key?.[7] || choose()) return;
       api.send(type, data);
     }
-    const ui = hud(api, order, change, decree, stage.toggle, command);
+    const ui = hud(api, change, decree, stage.toggle, command);
     function dispose(f) {
       f.tag?.remove();
       f.dispose();
@@ -266,8 +257,6 @@ export default defineClientGame({
       if (input.pressed('KeyE') && !api.spectating) api.send('launch');
       if (input.pressed('KeyM')) ui.toggleBook();
       if (input.pressed('KeyR')) command('recall');
-      for (let i = 0; i < 3; i++)
-        if (input.pressed('Digit' + (i + 1)) || input.pressed('Numpad' + (i + 1))) order(i);
       const time = performance.now();
       sendControls(time);
       input.endFrame();

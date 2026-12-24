@@ -32,13 +32,13 @@ function room(n = 1, gentle = false, showcase = true) {
   return { ctx, send, tick, match, players, king };
 }
 
-test('four separate commands, validated input, and a reconnect without duplicate troops', () => {
+test('independent banner actions, validated input, and a reconnect without duplicate troops', () => {
   const { match, players, tick, send, king } = room(4);
   const initial = king().slice(3, 5);
-  send(0, 'order', 2);
-  send(0, 'order', 99);
+  send(0, 'plant');
+  send(0, 'order', 1);
   send(0, 'input', { x: Infinity, z: -1 });
-  send(1, 'order', 1);
+  send(1, 'throw', { x: 0, z: 4 });
   send(2, 'decree', 1);
   const s = tick();
   assert.deepEqual(king().slice(3, 5), initial);
@@ -107,8 +107,6 @@ for (const n of [1, 2, 3, 4])
 
 test('an ally can bring a crown back into the same battle', () => {
   const { ctx, tick, king, send } = room(2);
-  send(0, 'order', 2);
-  send(1, 'order', 2);
   send(0, 'plant');
   send(1, 'plant');
   let rescues = 0;
@@ -134,7 +132,6 @@ test('an ally can bring a crown back into the same battle', () => {
 
 test('a missed decree gives two soldiers and cannot be claimed twice', () => {
   const { ctx, tick, send } = room(1, true);
-  send(0, 'order', 1);
   for (let i = 0; i < 75; i++) {
     send(0, 'input', { x: 0, z: -1, attack: true });
     tick();
@@ -175,8 +172,7 @@ test('the showcase army fights, feeds wounded allies and rolls cheese through fr
     ctx.state.units.slice(1, 6).map((u) => u[2]),
     ['knight', 'wizard', 'jester', 'chef', 'cheese'],
   );
-  assert.equal(ctx.state.special, true);
-  send(0, 'order', 1);
+  assert.ok(ctx.state.merchant.offers.includes('cheese'));
   const seen = new Set();
   for (let i = 0; i < 240; i++) {
     if (i < 75) send(0, 'input', { x: 0, z: -1, attack: true });
@@ -195,7 +191,6 @@ test('each king has one banner for the whole army, even with old captain message
   send(0, 'select', 1);
   send(0, 'assign', wizard[0]);
   send(0, 'style', 1);
-  send(0, 'order', 1);
   send(0, 'throw', { x: -2, z: -23 });
   const first = tick();
   assert.ok(first.crowns[0][5].flying);
@@ -203,6 +198,8 @@ test('each king has one banner for the whole army, even with old captain message
   assert.equal(first.crowns[1][5].planted, false);
   send(1, 'plant');
   const landed = tick(58);
+  assert.equal(landed.crowns[0][2], 1);
+  assert.equal(landed.crowns[1][2], 2);
   assert.equal(landed.crowns[0][5].z, 3);
   assert.equal(landed.crowns[0][5].style, 1);
   assert.equal(landed.crowns[1][5].style, 0);
@@ -214,27 +211,109 @@ test('each king has one banner for the whole army, even with old captain message
   assert.equal(recalled[1][5].planted, true);
 });
 
-test('normal matches roll a rare shop once, enforce gold and limit each player to one hire', (t) => {
+function walk(send, tick, steps, x, z) {
+  let state;
+  for (let i = 0; i < steps; i++) {
+    send(0, 'input', { x, z });
+    state = tick();
+  }
+  send(0, 'input', { x: 0, z: 0 });
+  return state;
+}
+test('one discovery pays everyone exactly once and only the buyer spends gold', () => {
+  const { ctx, tick, send, match, players } = room(2);
+  const start = ctx.state.merchant.z;
+  const found = walk(send, tick, 17, -0.6, -1);
+  assert.ok(found.merchant.z < start);
+  assert.deepEqual(found.opened, [true, false]);
+  assert.deepEqual(
+    found.crowns.map((c) => c[6]),
+    [10, 10],
+  );
+  send(1, 'buy', 'knight'); // away from the cart
+  send(0, 'buy', 'feast'); // already healthy
+  send(0, 'buy', 'cheese'); // too expensive
+  assert.deepEqual(
+    tick().crowns.map((c) => c[6]),
+    [10, 10],
+  );
+  send(0, 'buy', 'knight');
+  match.onPlayerLeave(players[1]);
+  tick(12);
+  match.onPlayerJoin(players[1]);
+  const result = tick(60);
+  assert.equal(result.earnings, 10);
+  assert.deepEqual(
+    result.crowns.map((c) => c[6]),
+    [0, 10],
+  );
+  assert.deepEqual(
+    result.crowns.map((c) => c[7]),
+    [true, false],
+  );
+});
+test('a normal merchant rolls a shared roster once and enforces one hire per king', (t) => {
   const roll = t.mock.method(Math, 'random', () => 0.95);
   for (const available of [false, true]) {
     roll.mock.mockImplementation(() => (available ? 0.1 : 0.95));
-    const { ctx, tick, send } = room(1, false, false);
-    assert.equal(ctx.state.special, available);
+    const { ctx, tick, send } = room(1, true, false);
+    const offers = ctx.state.merchant.offers;
+    assert.equal(offers.includes('cheese'), available);
     assert.equal(ctx.state.units[5][2], 'knight');
-    send(0, 'buy', 'knight');
-    assert.equal(tick().crowns[0][7], false);
-    send(0, 'style', 2);
-    send(0, 'order', 2);
-    const gold = tick(120).crowns[0][6];
-    assert.ok(gold >= 20 && gold % 10 === 0);
-    send(0, 'order', 0);
+    walk(send, tick, 33, 0, -1);
+    send(0, 'throw', { x: 0, z: -8 });
+    walk(send, tick, 48, 0, -1);
+    for (let i = 0; i < 350 && !ctx.state.wave; i++) tick();
+    const rally = tick();
+    assert.equal(rally.wave, 1);
+    assert.equal(rally.earnings, 20);
+    assert.ok(rally.crowns[0][8]);
+    assert.deepEqual(rally.merchant.offers, offers);
     send(0, 'buy', 'cheese');
-    assert.equal(tick().crowns[0][7], available);
     send(0, 'buy', 'knight');
     send(0, 'buy', 'knight');
     const end = tick();
-    assert.equal(end.crowns[0][6], gold - (available ? 20 : 10));
-    assert.equal(end.units.filter((u) => u[1] === 0).length, 7);
-    assert.equal(end.units[6][2], available ? 'cheese' : 'knight');
+    assert.equal(end.crowns[0][6], available ? 0 : 10);
+    assert.equal(end.units.at(-1)[2], available ? 'cheese' : 'knight');
+    assert.equal(tick(110).merchant.z, -9);
   }
+});
+test('a king can win combat gold for a player who stays on the hill', () => {
+  const { ctx, tick, send } = room(2, true);
+  walk(send, tick, 32, 0, -1);
+  send(0, 'throw', { x: 0, z: -8 });
+  walk(send, tick, 47, 0, -1);
+  for (let i = 0; i < 220 && ctx.state.earnings === 0; i++) tick();
+  assert.ok(ctx.state.earnings >= 10);
+  assert.deepEqual(ctx.state.opened, [false, false]);
+  assert.equal(ctx.state.crowns[1][6], ctx.state.earnings);
+});
+
+test('recall in midair cancels the throw and old orders cannot move a banner', () => {
+  const { send, tick, king } = room();
+  send(0, 'throw', { x: 7, z: 1 });
+  tick(4);
+  send(0, 'recall');
+  send(0, 'order', 2);
+  const c = tick(20).crowns[0];
+  assert.equal(c[2], 0);
+  assert.equal(c[5].flying, false);
+  assert.deepEqual([c[5].x, c[5].z], king().slice(3, 5));
+});
+
+test('a feast heals surviving troops and leaves the hire available', () => {
+  const { ctx, tick, send } = room(1, false, false);
+  walk(send, tick, 33, 0, -1);
+  send(0, 'throw', { x: 0, z: -8 });
+  walk(send, tick, 48, 0, -1);
+  for (let i = 0; i < 350 && !ctx.state.wave; i++) tick();
+  assert.equal(ctx.state.wave, 1);
+  assert.ok(ctx.state.units.some((u) => u[7] < u[8]));
+  send(0, 'buy', 'feast');
+  send(0, 'buy', 'feast');
+  const healed = tick();
+  assert.equal(healed.crowns[0][6], 10);
+  assert.ok(healed.units.every((u) => u[7] === u[8]));
+  send(0, 'buy', 'knight');
+  assert.equal(tick().crowns[0][6], 0);
 });

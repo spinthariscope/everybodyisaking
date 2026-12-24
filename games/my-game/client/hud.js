@@ -3,20 +3,10 @@ import { orders, kingdoms, distance, catapult, wet } from '../shared/field.js';
 
 import { roster, rosterCss } from './roster.js';
 import { standards } from '../shared/companies.js';
-const icons = [
-  'M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM12 3v17',
-  'M3 14l3-3 7 7-3 3m-6 0 5-5m0-3L18 3l4-1-1 5-10 9',
-  'm2 10 5-6h10l5 6-10 11zM2 10h20M7 4l5 17 5-17',
-  'M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM12 3v17',
-  'm10 5-7 7 7 7m11-14-7 7 7 7',
-  'M4 18h16M5 15 2 5l6 5 4-7 4 7 6-5-3 10z',
-];
-function icon(index) {
+function crest() {
   const i = h('span');
   i.innerHTML =
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linejoin="round" stroke-linecap="round"><path d="' +
-    icons[index] +
-    '"/></svg>';
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linejoin="round" stroke-linecap="round"><path d="M4 18h16M5 15 2 5l6 5 4-7 4 7 6-5-3 10z"/></svg>';
   return i;
 }
 const css = `
@@ -54,6 +44,8 @@ const css = `
 .royal .cue {bottom:112px;background:#fff1ca;color:var(--ink);padding:8px 15px;border-radius:10px;box-shadow:0 3px 0 #19152c44}
 .royal .cue:empty,.royal [hidden]{display:none!important}
 .royal .choice,.royal .result{top:33%;padding:24px;width:min(620px,95%)}
+.royal .throwHint{display:flex;align-items:center;background:var(--panel);border-radius:12px;padding:0 12px;color:var(--gold);font-size:13px}
+.royal .choice{z-index:3;top:50%;translate:-50% -50%;max-height:96%;overflow:auto;padding:15px;background:#25223c}
 .royal .choice .row{display:flex;gap:10px;margin-top:15px}
 .royal .choice button{flex:1;background:#fff1d0;color:var(--ink);padding:14px 6px}
 .royal .choice button:hover{background:var(--gold)}
@@ -74,9 +66,9 @@ const css = `
 @media(max-width:580px){.royal .perf{top:118px}.royal .view{top:76px}.royal .mission{left:auto;right:4px;translate:0;transform-origin:right top;scale:.64}.royal .crest{scale:.66}.royal .orders{scale:.72}.royal .guide{font-size:10px}}
 `;
 
-export function hud(api, sendOrder, changeView, decree, toggleQuality, command) {
+export function hud(api, changeView, decree, toggleQuality, command) {
   const company = roster(api);
-  const shield = h('div.shield', icon(5)),
+  const shield = h('div.shield', crest()),
     name = h('div.name'),
     hp = h('div'),
     roll = h('div.roll');
@@ -86,20 +78,6 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
   const mode = h('span', 'Tactical view');
   const cue = h('div.cue'),
     end = h('div.plate.result', { hidden: true });
-  const btns = orders.map((label, i) =>
-    h(
-      'button.interactive',
-      {
-        onclick: (e) => {
-          e.currentTarget.blur();
-          sendOrder(i);
-        },
-      },
-      icon(i),
-      label,
-      h('kbd', String(i + 1)),
-    ),
-  );
   const action = (key, text, fn) =>
     h(
       'button.interactive',
@@ -117,9 +95,10 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
   const recall = action('R', 'Recall', () => command('recall'));
   const countdown = h('div.eyebrow');
   const choice = h(
-    'div.plate.choice',
+    'div.plate.choice.interactive',
     { hidden: true },
     countdown,
+    company.market,
     h('div.title', 'Issue a royal decree'),
     h(
       'div.row',
@@ -131,7 +110,7 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
         h(
           'button.interactive',
           { onclick: () => decree(i + 1) },
-          h('kbd', String(i + 1)),
+
           ' ' + t,
           h('small', b),
         ),
@@ -173,8 +152,8 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
       mode,
     ),
     perf,
-    h('div.orders', ...btns, plant, recall),
-    h('div.guide', 'WASD  Move    •    Space  Sword    •    Right-click  Throw banner    •    E  Catapult'),
+    h('div.orders', plant, h('div.throwHint', 'Right-click • Throw to charge'), recall),
+    h('div.guide', 'WASD  Move    •    Space  Sword    •    Carry banner to follow    •    E  Catapult'),
     cue,
     choice,
     end,
@@ -206,12 +185,13 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
       const [id, slot, order, bonus, progress] = crown;
       const troops = state.units.filter((u) => u[1] === slot && u[2] !== 'king');
       const b = crown[5];
-      put(place, b.flying ? 'Flying' : b.planted ? 'Retrieve' : 'Plant');
+      put(place, b.flying ? 'Flying' : b.planted ? 'Retrieve' : 'Plant to guard');
       company.update(
         state,
         crown,
         troops,
-        finished || !k[7] || api.spectating || (state.wave === 1 && !bonus),
+        finished || !k[7] || api.spectating,
+        state.wave === 1 && !bonus && !finished && !!k[7] && !api.spectating,
       );
       const enemies = state.units.filter((u) => u[1] < 0);
       shield.style.setProperty('--banner', kingdoms[slot][1]);
@@ -231,10 +211,9 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
       );
       track.hidden = !foe;
       if (foe) bars(boss, foe[7] / foe[8]);
-      btns.forEach((b, i) => b.classList.toggle('on', i === order));
       const down = state.units.find((u) => u[2] === 'king' && !u[7]);
       choice.hidden = finished || state.wave !== 1 || !!bonus || !k[7] || api.spectating;
-      put(countdown, 'Reinforcements in ' + state.rally + 's');
+      put(countdown, 'Bridge secured • +10 gold each • ' + state.rally + 's to trade and choose');
       const msg = !k[7]
         ? progress
           ? 'Rescuing crown  ' + Math.round(progress * 100) + '%'
@@ -257,16 +236,14 @@ export function hud(api, sendOrder, changeView, decree, toggleQuality, command) 
                     ? 'Get out of the red circle!'
                     : foe && !troops.length
                       ? 'Hold Space to fight the Black Knight'
-                      : order === 2
-                        ? crown[7]
-                          ? 'Recruit hired • 1 Guard or 2 Attack'
-                          : crown[6] >= 10
-                            ? 'M to hire a recruit • 2 to attack'
-                            : 'Gather gold for a recruit • M to shop'
-                        : state.wave === 0 && k[4] < 10 && order === 0
-                          ? '2   •   Attack the bandits'
-                          : '';
-      put(cue, finished ? '' : msg);
+                      : state.reward
+                        ? state.reward + ' • +10 gold each'
+                        : crown[8] && state.wave !== 1 && crown[6] >= 10
+                          ? 'M   •   Trade with the traveling merchant'
+                          : state.wave === 0 && k[4] < 10 && order === 0
+                            ? 'Throw your banner across the bridge'
+                            : '';
+      put(cue, finished || !choice.hidden ? '' : msg);
     },
     result(r, stats) {
       finished = true;

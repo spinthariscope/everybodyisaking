@@ -1,6 +1,16 @@
-import { banner, classes, standards, piles, radius, throwRange, prices, recall } from './shared/companies.js';
+import {
+  banner,
+  classes,
+  standards,
+  chests,
+  tradeRange,
+  radius,
+  throwRange,
+  prices,
+  recall,
+} from './shared/companies.js';
 import { defineGame, clamp, isNum } from '../../server/kit/index.js';
-import { kingSpeed, orders, wet, catapult, distance, span } from './shared/field.js';
+import { kingSpeed, wet, catapult, distance, span } from './shared/field.js';
 
 const rnd = (x) => Math.round(x * 100) / 100;
 const point = ({ x, z }) => ({ x, z });
@@ -38,10 +48,9 @@ export default defineGame({
   ],
   controls: [
     ['WASD', 'Move'],
-    ['1–3', 'Guard / Attack / Gather'],
-    ['Q / right click', 'Plant or retrieve / throw banner'],
-    ['M', 'Banner perks and shop'],
-    ['R', 'Recall banner and guard'],
+    ['Q / right click', 'Plant to guard / throw to charge'],
+    ['M', 'Banner perks and traveling merchant'],
+    ['R', 'Recall troops to your side'],
     ['Space', 'Swing sword'],
     ['E', 'Launch nearby allies'],
     ['V', 'Change view'],
@@ -56,9 +65,47 @@ export default defineGame({
       peak = 0,
       ended = false;
     let effects = [];
-    const stock = piles.map(() => 12);
+    const opened = chests.map(() => false);
+    let earnings = 0,
+      reward = null,
+      firstDefeat = false;
+    const cart = { x: -8, z: 16 };
+    // Stop at the near bank until the kings clear the bridge.
+    const route = [
+      { x: -7.6, z: 10 },
+      { x: -4, z: 7 },
+      { x: 0, z: 5.5 },
+      { x: 0, z: -5.5 },
+      { x: -4, z: -9 },
+    ];
+    let stop = 0;
     const showcase = ctx.settings.showcase !== false;
     const special = showcase || Math.random() < 0.2;
+    const rotating = ['wizard', 'jester', 'chef'];
+    rotating.splice(Math.floor(Math.random() * rotating.length), 1);
+    const offers = ['knight', ...rotating, ...(special ? ['cheese'] : []), 'feast'];
+    const canTrade = (s) => living(s.k) && (wave === 1 || (!s.k.y && distance(s.k, cart) <= tradeRange));
+    function award(reason, at) {
+      earnings += 10;
+      for (const squad of squads.values()) squad.gold += 10;
+      reward = { reason, until: ctx.time + 2.6 };
+      effects.push(['coin', rnd(at.x), rnd(at.z)]);
+    }
+    function travel(friends, dt) {
+      if (stop < route.length && (stop < 2 || wave > 0)) {
+        const target = route[stop];
+        stepTo(cart, target, wave ? 5 : 2.4, dt, false);
+        if (distance(cart, target) < 0.1) {
+          Object.assign(cart, target);
+          stop++;
+        }
+      }
+      for (const [i, chest] of chests.entries()) {
+        if (opened[i] || !friends.some((s) => living(s.k) && !s.k.y && distance(s.k, chest) < 2)) continue;
+        opened[i] = true;
+        award('Treasure found', chest);
+      }
+    }
     const wheels = [],
       meals = [];
     const base = (s, b) => b.spot || s.k;
@@ -100,7 +147,7 @@ export default defineGame({
         [0, 4.2],
       ][s.troops.length];
       const u = unit(s.k.slot, kind, s.k.x + dx, s.k.z + dz, classes[kind].hp);
-      Object.assign(u, { dx, dz, cargo: 0 });
+      Object.assign(u, { dx, dz });
       s.troops.push(u);
     }
     function reinforcements(s) {
@@ -129,7 +176,8 @@ export default defineGame({
         k,
         troops: [],
         banner: banner(),
-        gold: 0,
+        gold: earnings,
+        feasted: false,
         hired: false,
         input: {},
         until: 0,
@@ -174,27 +222,40 @@ export default defineGame({
         s.until = ctx.time + 0.48;
       }
       const b = s.banner;
-      if (type === 'order' && Number.isInteger(d) && orders[d]) b.order = d;
       if (type === 'style' && Number.isInteger(d) && standards[d]) b.style = d;
-      if (type === 'recall') recall(s);
-      if (type === 'plant' && !b.flight) b.spot = b.spot ? null : point(s.k);
+      if (type === 'recall') recall(s, ctx.time);
+      if (type === 'plant' && !b.flight) {
+        if (b.spot) recall(s, ctx.time);
+        else {
+          b.spot = point(s.k);
+          b.regroup = 0;
+        }
+      }
       if (type === 'throw' && !b.flight && isNum(d?.x) && isNum(d?.z)) {
         const x = clamp(d.x, -14, 14),
           z = clamp(d.z, -23, 26);
         const scale = Math.min(1, throwRange / (Math.hypot(x - s.k.x, z - s.k.z) || 1));
+        b.charge = true;
+        b.regroup = 0;
         b.flight = { ...point(base(s, b)), start: ctx.time };
         b.spot = { x: s.k.x + (x - s.k.x) * scale, z: s.k.z + (z - s.k.z) * scale };
       }
-      if (
-        type === 'buy' &&
-        !s.hired &&
-        (d === 'knight' || (d === 'cheese' && special)) &&
-        s.gold >= prices[d]
-      ) {
+      if (type === 'buy' && canTrade(s) && offers.includes(d) && s.gold >= prices[d]) {
+        if (d === 'feast') {
+          const army = [s.k, ...s.troops].filter(living);
+          if (s.feasted || !army.some((u) => u.hp < u.max)) return;
+          s.feasted = true;
+          for (const u of army) {
+            u.hp = u.max;
+            effects.push(['heal', rnd(u.x), rnd(u.z)]);
+          }
+        } else {
+          if (s.hired) return;
+          s.hired = true;
+          recruit(s, d);
+          effects.push(['hire', s.k.x, s.k.z]);
+        }
         s.gold -= prices[d];
-        s.hired = true;
-        recruit(s, d);
-        effects.push(['hire', s.k.x, s.k.z]);
       }
       if (type === 'launch') launch(s);
       if (type === 'decree' && wave === 1 && !s.bonus && [1, 2, 3].includes(d)) {
@@ -218,6 +279,10 @@ export default defineGame({
         to.y = 0.01;
       }
       if (!living(to)) {
+        if (to.kind === 'bandit' && !firstDefeat) {
+          firstDefeat = true;
+          award('First bandit down', to);
+        }
         effects.push(['fall', rnd(to.x), rnd(to.z), to.slot]);
         if (from.slot >= 0) {
           const owner = [...squads.values()].find((s) => s.k.slot === from.slot);
@@ -284,37 +349,6 @@ export default defineGame({
           k.ready = ctx.time + 0.4;
         }
       }
-    }
-
-    function gather(s, u, anchor, style, dt) {
-      if (u.cargo) {
-        if (distance(u, anchor) > 1.1) stepTo(u, anchor, 7, dt);
-        else {
-          s.gold += u.cargo;
-          u.cargo = 0;
-          effects.push(['coin', rnd(u.x), rnd(u.z)]);
-        }
-        return true;
-      }
-      let best = -1,
-        d = Infinity;
-      for (const [i, [x, z]] of piles.entries()) {
-        const r = distance(u, { x, z });
-        if (stock[i] && distance(anchor, { x, z }) <= radius[2] && r < d) {
-          best = i;
-          d = r;
-        }
-      }
-      if (best < 0) return false;
-      const [x, z] = piles[best];
-      if (d > 1.1) stepTo(u, { x, z }, 6, dt);
-      else if (ctx.time >= u.ready) {
-        stock[best]--;
-        u.cargo = style === 2 ? 10 : 5;
-        u.swing = ctx.time + 0.3;
-        u.ready = ctx.time + 1.3;
-      }
-      return true;
     }
 
     function heal(u, allies) {
@@ -397,14 +431,22 @@ export default defineGame({
       }
     }
 
+    function stance(s) {
+      if (!living(s.k) || !s.banner.spot) return 0;
+      return s.banner.charge ? 1 : 2;
+    }
     function soldiers(s, allies, dt) {
       const { k, banner: b } = s;
       if (b.flight && ctx.time - b.flight.start >= 0.55) b.flight = null;
       const center = !living(k) || b.flight ? k : base(s, b);
-      const order = living(k) ? b.order : 0;
+      const order = stance(s);
+      const pace = b.style === 2 ? 1.25 : 1;
       const force = s.troops.filter(living);
       const planted = b.spot && !b.flight && living(k);
-      const targets = enemies.filter((e) => living(e) && distance(e, center) <= radius[order]);
+      const targets =
+        b.flight || ctx.time < b.regroup
+          ? []
+          : enemies.filter((e) => living(e) && distance(e, center) <= radius[order]);
       for (const [i, u] of force.entries()) {
         u.fortified = b.style === 0 && distance(u, center) < radius[order];
         if (u.y > 0) continue;
@@ -414,20 +456,19 @@ export default defineGame({
           dest = { x: center.x + Math.sin(angle) * 1.8, z: center.z + Math.cos(angle) * 1.8 };
         } else dest = { x: k.x + u.dx, z: k.z + u.dz };
         if (u.kind === 'chef') heal(u, allies);
-        if (order === 2 && !b.flight && gather(s, u, center, b.style, dt)) continue;
         const v = nearest(u, targets);
-        if (u.kind !== 'chef' && order !== 2 && v && distance(u, center) < radius[order] + 5) {
+        if (u.kind !== 'chef' && v && distance(u, center) < radius[order] + 5) {
           const range = { knight: 1.65, jester: 2.3, wizard: 9, cheese: 10 }[u.kind];
           if (distance(u, v) <= range + (v.kind === 'boss' ? 0.55 : 0)) {
             fight(u, v, (s.bonus === 2 ? 1.5 : 1) * (b.style === 1 ? 1.25 : 1));
             continue;
           }
           if (order === 1 || u.kind === 'knight' || u.kind === 'jester') {
-            stepTo(u, v, u.kind === 'jester' ? 10 : 8, dt);
+            stepTo(u, v, (u.kind === 'jester' ? 10 : 8) * pace, dt);
             continue;
           }
         }
-        if (distance(u, dest) > 0.15) stepTo(u, dest, 8.4, dt);
+        if (distance(u, dest) > 0.15) stepTo(u, dest, 8.4 * pace, dt);
         else u.face = 0;
       }
     }
@@ -505,7 +546,6 @@ export default defineGame({
       +(u.swing > ctx.time),
       +(u.hurt > ctx.time),
       +(u.wind > ctx.time),
-      u.cargo || 0,
     ];
     function packBanner(s) {
       const b = s.banner,
@@ -526,6 +566,7 @@ export default defineGame({
       if (!friends.length) return;
       for (const s of friends) kingTurn(s, friends, dt);
 
+      travel(friends, dt);
       const allies = friends.flatMap((s) => [s.k, ...s.troops]).filter(living);
       for (const s of friends) soldiers(s, allies, dt);
       projectiles(allies, dt);
@@ -536,11 +577,12 @@ export default defineGame({
       if (fallen && !ctx.settings.gentle) result = 'The crowns have fallen';
       else if (wave === 0 && !enemies.some(living)) {
         wave = 1;
+        award('Bridge secured', { x: 0, z: -6 });
         rally = ctx.time + 22;
         for (const s of friends)
           if (living(s.k)) {
             s.k.hp = 100;
-            recall(s);
+            recall(s, ctx.time);
           }
       } else if (wave === 1 && (ctx.time >= rally || friends.every((s) => s.bonus || !living(s.k)))) {
         for (const s of friends)
@@ -559,15 +601,19 @@ export default defineGame({
         crowns: friends.map((s) => [
           s.id,
           s.k.slot,
-          s.banner.order,
+          stance(s),
           s.bonus,
           rnd(s.save / 1.25),
           packBanner(s),
           s.gold,
           s.hired,
+          canTrade(s),
+          s.feasted,
         ]),
-        stock: [...stock],
-        special,
+        opened: [...opened],
+        merchant: { x: rnd(cart.x), z: rnd(cart.z), offers },
+        reward: reward && reward.until > ctx.time ? reward.reason : null,
+        earnings,
         wheels: wheels.map((w) => [w.id, rnd(w.x), rnd(w.z), rnd(w.face)]),
         units: units.map(pack),
         effects,

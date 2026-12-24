@@ -111,7 +111,7 @@ try {
 
   for (const p of pages) {
     const g = game(p);
-    await visible(g, '.roll', '5 troops · Guard');
+    await visible(g, '.roll', '5 troops · Follow');
     await visible(g, '.royal .name', p === a ? 'Rowan' : 'Pip');
     await visible(g, '.royal .tag', p === a ? 'Pip' : 'Rowan');
     const size = await g.locator('canvas').evaluate((canvas) => {
@@ -158,8 +158,8 @@ try {
   await visible(host, '.orders', 'Retrieve');
   await visible(guest, '.orders', 'Plant');
   await a.keyboard.press('3');
-  await visible(host, '.roll', '5 troops · Gather');
-  await visible(guest, '.roll', '5 troops · Guard');
+  await visible(host, '.roll', '5 troops · Guard');
+  await visible(guest, '.roll', '5 troops · Follow');
   await host.locator('.manage').click();
   for (const role of ['Knight', 'Wizard', 'Jester', 'Chef', 'Cheesemonger'])
     await visible(host, '.book', role);
@@ -168,13 +168,15 @@ try {
   await host.locator('.book .tabs button').filter({ hasText: 'Valor' }).click();
   await visible(host, '.book', 'Deal 25% more damage');
   await host.locator('.book header button').click();
-  await visible(host, '.roll', '5 troops · Gather · Valor');
+  await visible(host, '.roll', '5 troops · Guard · Valor');
   await a.keyboard.press('r');
   await visible(host, '.orders', 'Plant');
   await b.bringToFront();
-  await guest.locator('.orders button').filter({ hasText: 'Attack' }).click();
-  await visible(guest, '.roll', '5 troops · Attack · Fortress');
-  await visible(host, '.roll', '5 troops · Guard · Valor');
+  const canvas = guest.locator('canvas');
+  const bounds = await canvas.boundingBox();
+  await canvas.click({ button: 'right', position: { x: bounds.width * 0.5, y: bounds.height * 0.55 } });
+  await visible(guest, '.roll', '5 troops · Charge · Fortress');
+  await visible(host, '.roll', '5 troops · Follow · Valor');
   console.log('Independent cameras, momentum scrolling, keyboard and button orders passed.');
   assert.deepEqual(errors, []);
 } catch (error) {

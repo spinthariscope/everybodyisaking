@@ -16,7 +16,12 @@ export const rosterCss = `
 .royal .person{padding:6px 0;border-bottom:1px solid #ffffff21}
 .royal .book small{display:block;color:#c7c4de;font-size:12px;font-weight:650;line-height:1.35}
 .royal .book .roletag{margin-right:auto}
-.royal .book .store{margin-top:12px;flex-wrap:wrap}
+.royal .stall{background:#15152c;border-radius:12px;margin:12px 0;padding:10px;text-align:left}
+.royal .stall strong{color:var(--gold)}
+.royal .stall .store{margin:7px 0;flex-wrap:wrap;gap:5px}
+.royal .stall button{padding:6px 9px;font-size:13px;flex:auto;background:#ffcf53;color:#211d35;border-radius:8px}
+.royal .stall button:disabled{background:#585473;color:#e0dce7;opacity:.7;cursor:default;transform:none}
+.royal .stall small{font-size:12px;color:#deddee}
 .royal .book .emblem{width:9px;background:#ffc83e;align-self:stretch;border-radius:4px}
 .royal .book .footer{margin-top:8px}
 @media(max-width:850px),(max-height:550px){.royal .manage{top:82px;left:6px;scale:.85;transform-origin:left top}.royal .book{padding:10px 15px}.royal .book button{padding:5px 7px}.royal .person{padding:4px 0}}
@@ -40,30 +45,36 @@ export function roster(api) {
   function toggle() {
     book.hidden = !book.hidden;
   }
-  const open = button('Banner & shop', toggle);
+  const action = h('span', 'Banner');
+  const open = button(action, toggle);
   open.classList.add('manage');
   open.prepend(h('kbd', 'M'));
   open.append(coins);
-  let previous = '',
-    previousGold;
-  const balance = h('strong');
-  const offers = new Map();
-  function update(state, crown, troops, locked) {
-    const [, , , , , flag, gold, hired] = crown;
+  let previous = '';
+  const market = h('div.market');
+  function update(state, crown, troops, locked, choosing) {
+    const [, slot, , , , flag, gold, hired, nearby, feasted] = crown;
+    const wounded = state.units.some((u) => u[1] === slot && u[7] > 0 && u[7] < u[8]);
+    const label = nearby ? 'Trade' : 'Banner';
+    if (action.textContent !== label) action.textContent = label;
     if (coins.textContent !== gold + ' gold') coins.textContent = gold + ' gold';
-    open.hidden = locked;
-    if (locked) book.hidden = true;
-    if (book.hidden) return;
-    const signature = JSON.stringify([flag.style, flag.planted, hired, troops.map((t) => t[0])]);
-    // Preserve focus and pending clicks as simultaneous deliveries update the balance.
-    if (gold !== previousGold) {
-      balance.textContent = 'Special shop · ' + gold + ' gold';
-      for (const [kind, offer] of offers) offer.disabled = gold < prices[kind];
-      previousGold = gold;
-    }
+    open.hidden = locked || choosing;
+    if (open.hidden) book.hidden = true;
+    if (book.hidden && !choosing) return;
+    const signature = JSON.stringify([
+      flag.style,
+      flag.planted,
+      gold,
+      hired,
+      feasted,
+      nearby,
+      wounded,
+      choosing,
+      troops.map((t) => t[0]),
+    ]);
     if (signature === previous) return;
     previous = signature;
-    const send = (type, arg = 0) => api.send(type, arg);
+    const send = (type, arg) => api.send(type, arg);
     const scroll = book.scrollTop;
     const army = troops.map(([, , kind]) =>
       h(
@@ -72,21 +83,37 @@ export function roster(api) {
         h('div.roletag', h('div', classes[kind].name), h('small', classes[kind].role)),
       ),
     );
-    const shop = h('div.store', balance);
-    offers.clear();
-    if (hired) shop.append(h('span', 'Recruit hired'));
-    else
-      for (const kind of ['knight', 'cheese']) {
-        if (kind === 'cheese' && !state.special) continue;
-        const offer = button(
-          classes[kind].name + ' · ' + prices[kind],
-          () => send('buy', kind),
-          false,
-          gold < prices[kind],
-        );
-        offers.set(kind, offer);
-        shop.append(offer);
-      }
+    const shop = h('div.store');
+    for (const kind of state.merchant.offers) {
+      const feast = kind === 'feast';
+      const sold = feast ? feasted : hired;
+      if (sold && !feast) continue;
+      const name = feast ? 'Feast' : classes[kind].name;
+      const offer = button(
+        name + ' · ' + (sold ? 'Sold' : prices[kind]),
+        () => send('buy', kind),
+        false,
+        !nearby || sold || gold < prices[kind] || (feast && !wounded),
+      );
+      offer.title = feast ? 'Fully heal your surviving army' : classes[kind].role;
+      shop.append(offer);
+    }
+    const section = h(
+      'div.stall',
+      h('strong', 'Traveling merchant  ·  ' + gold + ' gold'),
+      shop,
+      h(
+        'small',
+        !nearby
+          ? 'Visit the striped cart or shop when the bridge is clear.'
+          : (hired ? 'Recruit hired. ' : 'One hire per king. ') +
+              (feasted ? 'Feast served.' : 'A feast heals all your wounded troops and king.'),
+      ),
+    );
+    if (choosing) {
+      market.replaceChildren(section);
+      return;
+    }
     book.replaceChildren(
       h('header', h('div.title', 'Royal banner'), button('Close ×', toggle)),
       h(
@@ -94,18 +121,12 @@ export function roster(api) {
         standards.map((s, i) => button(s.name, () => send('style', i), flag.style === i)),
       ),
       h('small', standards[flag.style].perk + ' · ' + (flag.planted ? 'Planted' : 'Carried')),
+      section,
       ...army,
-      shop,
-      h(
-        'small.footer',
-        hired
-          ? 'One hire per battle. Your army is fully recruited.'
-          : 'Press 3 near a gold pile to fund one hire per battle. ' +
-              (state.special ? 'Rare Cheesemonger in stock!' : 'No rare recruit this time.'),
-      ),
+      h('small.footer', 'Chests and bandits reward every king. Spend only your own gold.'),
       h('small.footer', 'The battle continues while this menu is open.'),
     );
     book.scrollTop = scroll;
   }
-  return { open, book, toggle, update };
+  return { open, book, market, toggle, update };
 }
