@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import game from '../server.js';
+import { landingPoint, throwRange } from '../shared/companies.js';
 import bot from '../bot.js';
 import { movementPreview } from '../client/motion.js';
 
@@ -316,4 +317,27 @@ test('a feast heals surviving troops and leaves the hire available', () => {
   assert.ok(healed.units.every((u) => u[7] === u[8]));
   send(0, 'buy', 'knight');
   assert.equal(tick().crowns[0][6], 0);
+});
+
+test('throw preview and in-flight target agree with the landed banner at map and range limits', () => {
+  const { king } = room();
+  const origin = { x: king()[3], z: king()[4] };
+  assert.deepEqual(landingPoint(origin, origin), origin);
+  assert.deepEqual(landingPoint(origin, { x: -30, z: 33 }), { x: -14, z: 26 });
+  for (const aim of [
+    { x: 0, z: 14 },
+    { x: -5, z: 1 },
+    { x: 99, z: -99 },
+    { x: -30, z: 33 },
+  ]) {
+    const { send, tick } = room();
+    const point = landingPoint(origin, aim);
+    assert.ok(Math.hypot(point.x - origin.x, point.z - origin.z) <= throwRange + 1e-6);
+    send(0, 'throw', aim);
+    const flight = tick().crowns[0][5];
+    assert.deepEqual(flight.target, point);
+    const result = tick(12).crowns[0][5];
+    assert.equal(result.flying, false);
+    assert.ok(Math.hypot(result.x - point.x, result.z - point.z) < 0.01);
+  }
 });

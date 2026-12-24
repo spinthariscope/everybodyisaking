@@ -2,7 +2,7 @@ import { h } from '/client/kit/index.js';
 import { orders, kingdoms, distance, catapult, wet } from '../shared/field.js';
 
 import { roster, rosterCss } from './roster.js';
-import { standards } from '../shared/companies.js';
+import { standards, radius } from '../shared/companies.js';
 function crest() {
   const i = h('span');
   i.innerHTML =
@@ -44,6 +44,9 @@ const css = `
 .royal .cue {bottom:112px;background:#fff1ca;color:var(--ink);padding:8px 15px;border-radius:10px;box-shadow:0 3px 0 #19152c44}
 .royal .cue:empty,.royal [hidden]{display:none!important}
 .royal .choice,.royal .result{top:33%;padding:24px;width:min(620px,95%)}
+.royal .landing{position:absolute;left:0;top:0;pointer-events:none;width:0;height:0}
+.royal .landing svg{position:absolute;left:-20px;top:-44px;filter:drop-shadow(0 2px 1px #13233866)}
+.royal .throwHint.aiming{color:#82ffff}
 .royal .throwHint{display:flex;align-items:center;background:var(--panel);border-radius:12px;padding:0 12px;color:var(--gold);font-size:13px}
 .royal .choice{z-index:3;top:50%;translate:-50% -50%;max-height:96%;overflow:auto;padding:15px;background:#25223c}
 .royal .choice .row{display:flex;gap:10px;margin-top:15px}
@@ -133,9 +136,14 @@ export function hud(api, changeView, decree, toggleQuality, command) {
     ping,
     quality,
   );
+  const landing = h('div.landing', { hidden: true });
+  landing.innerHTML =
+    '<svg width="40" height="56" viewBox="0 0 40 56" stroke="#122e46" stroke-width="2" stroke-linejoin="round"><ellipse cx="20" cy="44" rx="17" ry="7" fill="#35edff48" stroke-width="5"/><ellipse cx="20" cy="44" rx="17" ry="7" fill="none" stroke="#8fffff" stroke-width="2.5"/><path fill="#f2ffff" d="M18 44V6h4v38z"/><path fill="#66ffff" d="M20 7h18l-5 7 5 7H20Z"/><circle cx="20" cy="44" r="3.5" fill="#fff"/></svg>';
+  const hint = h('div.throwHint', 'Right-click • Throw to charge');
   const panel = h(
     'div.royal',
     h('style', css + rosterCss),
+    landing,
     company.open,
     company.book,
     h('div.plate.crest', shield, h('div', name, h('div.meter', hp), roll)),
@@ -152,7 +160,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
       mode,
     ),
     perf,
-    h('div.orders', plant, h('div.throwHint', 'Right-click • Throw to charge'), recall),
+    h('div.orders', plant, hint, recall),
     h('div.guide', 'WASD  Move    •    Space  Sword    •    Carry banner to follow    •    E  Catapult'),
     cue,
     choice,
@@ -168,6 +176,26 @@ export function hud(api, changeView, decree, toggleQuality, command) {
   };
   return {
     panel,
+    get bookOpen() {
+      return !company.book.hidden;
+    },
+    showAim(pos, foes, flying, holding) {
+      if (!pos && landing.hidden) return;
+      landing.hidden = !pos;
+      if (pos) landing.style.transform = 'translate(' + pos.x + 'px,' + pos.y + 'px)';
+      hint.classList.toggle('aiming', !!pos);
+      put(
+        hint,
+        pos
+          ? (flying ? 'Charging' : holding ? 'Release Q' : 'Right-click') +
+              ' • ' +
+              radius[1] +
+              ' m radius • ' +
+              foes +
+              (foes === 1 ? ' foe' : ' foes')
+          : 'Right-click • Throw to charge',
+      );
+    },
     toggleBook() {
       if (!company.open.hidden) company.toggle();
     },

@@ -597,6 +597,89 @@ export function spell(scene, kind) {
   return m.build(scene);
 }
 
+// Widen the projected line in screen space. A world-space strip becomes almost
+// invisible on the far bank when viewed from the low chase camera.
+function rangeRing(scene, dashed) {
+  const count = 192,
+    geometry = new T.BufferGeometry();
+  const vertices = new T.BufferAttribute(new Float32Array(count * 2 * 3), 3);
+  const offsets = [],
+    indices = [],
+    directions = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i * Math.PI * 2) / count;
+    const dx = Math.cos(a),
+      dz = Math.sin(a);
+    directions.push([dx, dz]);
+    // XZ tangent and the two sides of the stroke.
+    offsets.push(-dz, dx, -1, -dz, dx, 1);
+    if (dashed && i % 4 === 3) continue;
+    const v = i * 2,
+      n = (v + 2) % (count * 2);
+    indices.push(v, n, n + 1, v, n + 1, v + 1);
+  }
+  geometry.setIndex(indices);
+  geometry.setAttribute('position', vertices);
+  geometry.setAttribute('stroke', new T.Float32BufferAttribute(offsets, 3));
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      viewport: { value: new T.Vector2() },
+      ink: { value: new T.Color(dashed ? 0x72ffff : 0xffdb55) },
+    },
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    depthTest: !dashed,
+    vertexShader: `
+      attribute vec3 stroke;
+      uniform vec2 viewport;
+      varying float side;
+      void main(){
+        mat4 mvp=projectionMatrix*modelViewMatrix;
+        vec4 p=mvp*vec4(position,1.);
+        vec4 t=mvp*vec4(stroke.x,0.,stroke.y,0.);
+        vec2 delta=(t.xy*p.w-p.xy*t.w)*viewport;
+        vec2 normal=vec2(-delta.y,delta.x)/max(length(delta),0.0001);
+        p.xy+=normal*stroke.z*4.5*p.w/viewport;
+        side=stroke.z;
+        gl_Position=p;
+      }`,
+    fragmentShader: `
+      varying float side;
+      uniform vec3 ink;
+      void main(){
+        float edge=smoothstep(.45,.83,abs(side));
+        gl_FragColor=vec4(mix(ink,ink*.07,edge),.92-edge*.25);
+        #include <colorspace_fragment>
+      }`,
+  });
+  material.forceSinglePass = true;
+  const mesh = new T.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = dashed ? 4 : 3;
+  mesh.onBeforeRender = (renderer) => renderer.getSize(material.uniforms.viewport.value);
+  scene.add(mesh);
+  let lastX, lastZ, lastSize;
+  return (point, size) => {
+    mesh.visible = !!point;
+    if (!point) return;
+    const { x, z } = point;
+    if (x === lastX && z === lastZ && size === lastSize) return;
+    lastX = x;
+    lastZ = z;
+    lastSize = size;
+    for (let i = 0; i < count; i++) {
+      const [dx, dz] = directions[i];
+      const px = x + dx * size,
+        pz = z + dz * size,
+        py = Math.max(-0.58, height(px, pz)) + 0.105;
+      vertices.setXYZ(i * 2, px, py, pz);
+      vertices.setXYZ(i * 2 + 1, px, py, pz);
+    }
+    vertices.needsUpdate = true;
+  };
+}
+
 export function battlefield(scene) {
   const objects = new Map();
   function get(id, create) {
@@ -605,14 +688,8 @@ export function battlefield(scene) {
     obj.visible = true;
     return obj;
   }
-  const boundary = new T.LineLoop(
-    new T.BufferGeometry(),
-    new T.LineBasicMaterial({ color: 0xffdc67, transparent: true, opacity: 0.83 }),
-  );
-  const points = new T.BufferAttribute(new Float32Array(96 * 3), 3);
-  boundary.geometry.setAttribute('position', points);
-  boundary.frustumCulled = false;
-  scene.add(boundary);
+  const activeRing = rangeRing(scene, false);
+  const previewRing = rangeRing(scene, true);
   const makeChest = () => {
     const m = new Model();
     m.box(dark, 0, 0.43, 0, 1.48, 0.75, 1);
@@ -662,9 +739,11 @@ export function battlefield(scene) {
     m.add('gem', cream, 0, 3.91, 0.15, 0.43, 0.63, 0.12);
     return m.build(scene);
   };
-  return (state, own, units, now) => {
+  return (state, own, units, now, aim) => {
     for (const o of objects.values()) o.visible = false;
-    boundary.visible = false;
+    const flag = own[5];
+    activeRing(flag.planted && !flag.flying ? flag : null, radius[own[2]]);
+    previewRing(aim, radius[1]);
     for (const [i, { x, z }] of chests.entries()) {
       if (state.opened[i]) continue;
       const chest = get('chest' + i, makeChest);
@@ -676,8 +755,7 @@ export function battlefield(scene) {
     cart.position.set(cx, height(cx, cz), cz);
     cart.rotation.y = 0.23;
     for (const c of state.crowns) {
-      const b = c[5],
-        order = c[2];
+      const b = c[5];
       const f = units.get(b.king);
       if (!f) continue;
       const o = get('banner' + c[1] + '-' + b.style, () => {
@@ -695,16 +773,6 @@ export function battlefield(scene) {
       );
       o.scale.setScalar(carried ? 1 : 1.2);
       o.rotation.z = b.flying ? -0.55 : 0.032 * Math.sin(now * 3);
-      if (c === own && b.planted && !b.flying) {
-        boundary.visible = true;
-        for (let i = 0; i < points.count; i++) {
-          const angle = (i * Math.PI * 2) / points.count;
-          const px = x + Math.cos(angle) * radius[order],
-            pz = z + Math.sin(angle) * radius[order];
-          points.setXYZ(i, px, height(px, pz) + 0.09, pz);
-        }
-        points.needsUpdate = true;
-      }
     }
     // Reuse slots even in a long boss fight.
     state.wheels.forEach(([, x, z, angle], i) => {

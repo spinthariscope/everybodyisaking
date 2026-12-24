@@ -1,5 +1,6 @@
 import { defineClientGame, Input, sfx, h, lerp, lerpAngle } from '/client/kit/index.js';
 import { THREE as T, loop } from '/client/kit/three.js';
+import { landingPoint, radius } from '../shared/companies.js';
 import { height, kingdoms } from '../shared/field.js';
 import { battlefield, figure, scenery, spell } from './art.js';
 import { movementPreview } from './motion.js';
@@ -30,6 +31,8 @@ export default defineClientGame({
       previous = '',
       launched = 0,
       done = false;
+    let hoverUntil = 0,
+      pendingThrow = null;
     const choose = () => state?.wave === 1 && own && !own[3] && key?.[7];
     const decree = (n) => {
       if (!api.spectating && choose()) {
@@ -44,6 +47,8 @@ export default defineClientGame({
     };
     function command(type, data = 0) {
       if (api.spectating || done || !key?.[7] || choose()) return;
+      hoverUntil = 0;
+      pendingThrow = type === 'throw' ? { point: data, until: performance.now() + 550 } : null;
       api.send(type, data);
     }
     const ui = hud(api, change, decree, stage.toggle, command);
@@ -184,24 +189,62 @@ export default defineClientGame({
     const ray = new T.Raycaster(),
       cursor = new T.Vector2(0, 0.1),
       hit = new T.Vector3();
+
     const pointer = (e) => {
+      hoverUntil = performance.now() + 3000;
       const rect = stage.canvas.getBoundingClientRect();
       cursor.set(
         (2 * (e.clientX - rect.left)) / rect.width - 1,
         1 - (2 * (e.clientY - rect.top)) / rect.height,
       );
     };
-    function toss() {
-      if (input.blocked || !key) return;
+    function aimAtCursor(self) {
       ray.setFromCamera(cursor, camera);
       for (let d = 0; d <= 75; d += 0.15) {
         ray.ray.at(d, hit);
         if (hit.y <= height(hit.x, hit.z)) break;
       }
-      command('throw', { x: hit.x, z: hit.z });
+      return landingPoint(self, hit);
+    }
+    function toss() {
+      const self = key && units.get(key[0]);
+      if (input.blocked || !self || ui.bookOpen || own[5].flying) return;
+      hoverUntil = 0;
+      command('throw', aimAtCursor(self));
+    }
+    function drawAim(self, time) {
+      const flag = own[5];
+      const enabled = !api.spectating && !done && key[7] && !choose() && !input.blocked && !ui.bookOpen;
+      const armed = time < hoverUntil || (aiming !== null && time - aiming >= 300);
+      // Keep the marker still between releasing the throw and receiving its server position.
+      if (pendingThrow && (flag.flying || time >= pendingThrow.until)) pendingThrow = null;
+      const aim = enabled ? flag.target || pendingThrow?.point || (armed ? aimAtCursor(self) : null) : null;
+      if (!aim) {
+        ui.showAim(null);
+        return null;
+      }
+      projected.set(aim.x, Math.max(-0.58, height(aim.x, aim.z)), aim.z).project(camera);
+      let foes = 0;
+      for (const u of state.units) {
+        if (u[1] < 0 && u[7] && Math.hypot(u[3] - aim.x, u[4] - aim.z) <= radius[1]) foes++;
+      }
+      ui.showAim(
+        { x: ((projected.x + 1) * stage.width) / 2, y: ((1 - projected.y) * stage.height) / 2 },
+        foes,
+        flag.flying || !!pendingThrow,
+        aiming !== null,
+      );
+      return aim;
     }
     const opts = { signal: controls.signal };
     stage.canvas.addEventListener('pointermove', pointer, opts);
+    stage.canvas.addEventListener(
+      'pointerleave',
+      () => {
+        hoverUntil = 0;
+      },
+      opts,
+    );
     stage.canvas.addEventListener(
       'mousedown',
       (e) => {
@@ -236,6 +279,7 @@ export default defineClientGame({
       'blur',
       () => {
         aiming = null;
+        hoverUntil = 0;
       },
       opts,
     );
@@ -358,7 +402,7 @@ export default defineClientGame({
         if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;
         gl.deleteSync(pendingFrame);
       }
-      props(state, own, units, now);
+      props(state, own, units, now, drawAim(self, time));
       stage.render();
       if (software) pendingFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     });

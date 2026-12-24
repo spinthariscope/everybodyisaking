@@ -174,8 +174,13 @@ try {
   await b.bringToFront();
   const canvas = guest.locator('canvas');
   const bounds = await canvas.boundingBox();
-  await canvas.click({ button: 'right', position: { x: bounds.width * 0.5, y: bounds.height * 0.55 } });
+  const position = { x: bounds.width * 0.5, y: bounds.height * 0.55 };
+  await canvas.hover({ position });
+  await visible(guest, '.throwHint', '11 m radius');
+  await guest.locator('.landing svg').waitFor({ state: 'visible' });
+  await canvas.click({ button: 'right', position });
   await visible(guest, '.roll', '5 troops · Charge · Fortress');
+  await guest.locator('.landing svg').waitFor({ state: 'hidden' });
   await visible(host, '.roll', '5 troops · Follow · Valor');
   console.log('Independent cameras, momentum scrolling, keyboard and button orders passed.');
   assert.deepEqual(errors, []);

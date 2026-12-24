@@ -66,6 +66,8 @@ Leave **Playtest • all five classes** enabled in the lobby for one of each cla
 
 Your army follows the banner. Carry it to travel together, plant it to guard a spot, or throw it to charge. A recalled army disengages briefly to regroup around you. Press **M** to pick a perk. **Fortress** reduces incoming damage by 25% for troops in range. **Valor** increases troop damage by 25%. **Swift** increases troop movement speed by 25%.
 
+Move the pointer over the field to preview a throw. The cyan pennant marks the landing point, even when the cursor is beyond the 15 metre limit. A dashed cyan circle shows the 11 metre attack radius. The count shows enemies currently inside it. Aim again by moving the pointer or holding **Q**. After landing, a solid gold ring marks the active area. Press **V** for a wider view.
+
 ## Shared rewards and the traveling merchant
 
 Every king earns 10 gold for the first bandit defeated and 10 more for clearing the bridge. Each of the two treasure chests adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.

@@ -5,7 +5,7 @@ import {
   chests,
   tradeRange,
   radius,
-  throwRange,
+  landingPoint,
   prices,
   recall,
 } from './shared/companies.js';
@@ -232,13 +232,10 @@ export default defineGame({
         }
       }
       if (type === 'throw' && !b.flight && isNum(d?.x) && isNum(d?.z)) {
-        const x = clamp(d.x, -14, 14),
-          z = clamp(d.z, -23, 26);
-        const scale = Math.min(1, throwRange / (Math.hypot(x - s.k.x, z - s.k.z) || 1));
         b.charge = true;
         b.regroup = 0;
         b.flight = { ...point(base(s, b)), start: ctx.time };
-        b.spot = { x: s.k.x + (x - s.k.x) * scale, z: s.k.z + (z - s.k.z) * scale };
+        b.spot = landingPoint(s.k, d);
       }
       if (type === 'buy' && canTrade(s) && offers.includes(d) && s.gold >= prices[d]) {
         if (d === 'feast') {
@@ -555,6 +552,7 @@ export default defineGame({
         style: b.style,
         planted: !!b.spot,
         flying: !!b.flight,
+        target: b.flight ? point(b.spot) : undefined,
         x: rnd(p.x),
         z: rnd(p.z),
         air: rnd(p.air),
