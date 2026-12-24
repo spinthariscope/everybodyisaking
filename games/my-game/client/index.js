@@ -1,3 +1,4 @@
+import { ragdoll } from './ragdoll.js';
 import { defineClientGame, Input, sfx, h, lerp, lerpAngle } from '/client/kit/index.js';
 import { THREE as T, loop } from '/client/kit/three.js';
 import { landingPoint, radius } from '../shared/companies.js';
@@ -18,6 +19,7 @@ export default defineClientGame({
     const sceneryTick = scenery(stage, software),
       units = new Map(),
       sparks = [];
+    const bodies = [];
     const props = battlefield(scene);
     const preview = movementPreview();
     let received = 0;
@@ -56,7 +58,7 @@ export default defineClientGame({
       f.tag?.remove();
       f.dispose();
     }
-    function effect([kind, x, z, tx, tz]) {
+    function effect([kind, x, z, tx, tz, vx, vz]) {
       if (kind === 'launch') {
         launched = 1;
         sfx.play('jump');
@@ -89,7 +91,15 @@ export default defineClientGame({
         });
         return;
       }
-      const slam = kind === 'slam';
+      const slam = kind === 'slam' || kind === 'blast';
+      if (kind === 'fall') {
+        const f = units.get(tz);
+        if (f && f.data[2] !== 'king' && f.data[2] !== 'boss') {
+          units.delete(tz);
+          if (bodies.length >= 10) dispose(bodies.shift().f);
+          bodies.push({ f, advance: ragdoll(f, vx, vz) });
+        }
+      }
       if (slam || kind === 'fall')
         sfx.play(slam ? 'hurt' : 'hit', { volume: 0.36, pitch: slam ? 0.48 : 1.1 });
       for (let i = 0; i < (slam ? 18 : 7); i++) {
@@ -103,7 +113,7 @@ export default defineClientGame({
           age: 0,
           life: 0.46,
           draw(t) {
-            const r = (slam ? 4.6 : 1.25) * t;
+            const r = (slam ? tx || 3.15 : 1.25) * t;
             const a = x + Math.sin(i * 2.4) * r;
             const b = z + Math.cos(i * 2.4) * r;
             mesh.position.set(a, height(a, b) + 0.54 + Math.sin(t * Math.PI) * 1.28, b);
@@ -326,7 +336,25 @@ export default defineClientGame({
         f.body.position.y = (kind === 'boss' ? 0.55 : 0) + Math.abs(Math.sin(f.gait)) * 0.115;
         f.body.rotation.z = f.air > 0.15 ? Math.sin(now * 12) * 0.69 : Math.sin(f.gait) * 0.048;
         f.body.rotation.x = wind ? 0.29 : 0;
-        if (f.flip > 0) {
+        // Spin around the torso during the host's launch arc, then settle upright.
+        if (air > 0 && !f.tumble) {
+          f.tumble = { age: 0, sign: f.data[0] % 2 ? 1 : -1 };
+          f.flip = 0;
+        }
+        if (f.tumble) {
+          const spin = f.tumble;
+          spin.age += dt;
+          if (air > 0) spin.angle = spin.age * 10 * spin.sign;
+          else spin.angle = Math.atan2(Math.sin(spin.angle), Math.cos(spin.angle)) * Math.exp(-dt * 17);
+          f.body.rotation.x = spin.angle;
+          f.body.rotation.z = 0.32 * Math.sin(spin.angle);
+          f.body.position.y += 0.75 * (1 - Math.cos(spin.angle));
+          f.body.position.z = -0.75 * Math.sin(spin.angle);
+          if (!air && Math.abs(spin.angle) < 0.035) {
+            f.tumble = null;
+            f.body.position.z = 0;
+          }
+        } else if (f.flip > 0) {
           f.flip = Math.max(0, f.flip - dt);
           const phase = 1 - f.flip / 0.36;
           f.body.rotation.x = -phase * Math.PI * 2;
@@ -354,13 +382,24 @@ export default defineClientGame({
         }
         if (f.warning) {
           f.warning.visible = !!wind;
-          f.warning.position.set(f.x, y + 0.19, f.z);
+          f.warning.position.set(f.x, Math.max(-0.55, y) + 0.19, f.z);
         }
         f.suit.material = hurt ? f.hit : f.base;
-        f.weapon.rotation.x = lerp(f.weapon.rotation.x, swing ? -1.68 : -0.23, t);
+        f.weapon.rotation.x = lerp(
+          f.weapon.rotation.x,
+          f.tumble ? Math.sin(f.tumble.age * 17) * 1.7 : wind ? 1.05 : swing ? -1.68 : -0.23,
+          t,
+        );
         f.feet.forEach((foot, i) => {
-          foot.rotation.x = (i ? 1 : -1) * Math.sin(f.gait) * 0.79;
+          foot.rotation.x =
+            (i ? 1 : -1) * (f.tumble ? Math.sin(f.tumble.age * 21) * 1.55 : Math.sin(f.gait) * 0.79);
         });
+      }
+      for (let i = bodies.length - 1; i >= 0; i--) {
+        if (bodies[i].advance(dt)) {
+          dispose(bodies[i].f);
+          bodies.splice(i, 1);
+        }
       }
       for (let i = sparks.length - 1; i >= 0; i--) {
         const p = sparks[i];
@@ -413,6 +452,7 @@ export default defineClientGame({
         controls.abort();
         input.destroy();
         for (const f of units.values()) dispose(f);
+        for (const { f } of bodies) dispose(f);
 
         ui.panel.remove();
         stage.destroy();

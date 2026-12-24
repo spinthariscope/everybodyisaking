@@ -1,3 +1,4 @@
+import { enemyTypes, enemyOptions, formation, blastRadius, slamRadius, blocksHit } from './shared/enemies.js';
 import {
   banner,
   classes,
@@ -38,6 +39,7 @@ export default defineGame({
   tickRate: 20,
   resultsSeconds: 8,
   settings: {
+    opposition: { label: 'Bridge opponents', default: 'mixed', options: enemyOptions },
     showcase: { label: 'Playtest • all five classes', default: true },
     gentle: { label: 'Little Kings • half damage and automatic rescues', default: false },
   },
@@ -56,6 +58,8 @@ export default defineGame({
     ['V', 'Change view'],
   ],
   create(ctx) {
+    const mode = enemyOptions.find((o) => o.value === ctx.settings.opposition)?.value || 'mixed';
+    const shots = [];
     const squads = new Map(),
       enemies = [];
     let serial = 0,
@@ -73,7 +77,7 @@ export default defineGame({
     // Stop at the near bank until the kings clear the bridge.
     const route = [
       { x: -7.6, z: 10 },
-      { x: -4, z: 7 },
+      { x: -6, z: 7.6 },
       { x: 0, z: 5.5 },
       { x: 0, z: -5.5 },
       { x: -4, z: -9 },
@@ -189,9 +193,18 @@ export default defineGame({
         recruit(s, kind);
       const count = [...squads.values()].filter((s) => s.active).length;
       if (count > peak && wave === 0) {
-        for (let i = 0; i < (peak ? 4 : 6); i++) {
+        const line = formation(mode, peak > 0);
+        for (const [i, kind] of line.entries()) {
           const j = enemies.length;
-          enemies.push(unit(-1, 'bandit', ((j % 5) - 2) * 1.8, -9 - 2.3 * Math.floor(j / 5), 42));
+          let x = ((j % 5) - 2) * 1.8,
+            z = -9 - 2.3 * Math.floor(j / 5);
+          if (!peak && line.length <= 3) x = (i - (line.length - 1) / 2) * 3;
+          if (mode === 'mixed' && !peak) {
+            x = [-3.7, -1.9, 0, 1.9, 3.7, 0][i];
+            z = [-10, -8, -9.5, -8, -10, -11.5][i];
+          }
+          const foe = unit(-1, kind, x, z, mode === 'baron' ? 175 : enemyTypes[kind].hp);
+          enemies.push(foe);
         }
       }
       peak = Math.max(peak, count);
@@ -264,23 +277,35 @@ export default defineGame({
 
     function damage(from, to, n, push = 0) {
       if (!living(to) || to.safe > ctx.time || to.y > 1) return;
+      if (blocksHit(to, from)) {
+        n *= 0.4;
+        effects.push(['block', rnd(to.x), rnd(to.z)]);
+      }
+      if (to.kind === 'baron') push = 0;
       if (to.kind === 'knight') n *= 0.65;
       if (to.fortified) n *= 0.75;
       to.hp = Math.max(0, to.hp - n * (from.slot === -1 && ctx.settings.gentle ? 0.5 : 1));
       to.hurt = ctx.time + 0.16;
-      if (push && living(to)) {
-        const m = push / Math.max(0.1, distance(from, to));
-        to.vx = (to.x - from.x) * m;
-        to.vz = (to.z - from.z) * m;
-        to.vy = push * 0.53;
-        to.y = 0.01;
-      }
+      const dx = to.x - from.x,
+        dz = to.z - from.z;
+      const length = Math.hypot(dx, dz);
+      const nx = length ? dx / length : Math.sin(to.id),
+        nz = length ? dz / length : Math.cos(to.id);
+      if (push && living(to)) launchBody(to, nx, nz, push);
       if (!living(to)) {
-        if (to.kind === 'bandit' && !firstDefeat) {
+        if (to.slot < 0 && wave === 0 && !firstDefeat) {
           firstDefeat = true;
-          award('First bandit down', to);
+          award('First foe down', to);
         }
-        effects.push(['fall', rnd(to.x), rnd(to.z), to.slot]);
+        effects.push([
+          'fall',
+          rnd(to.x),
+          rnd(to.z),
+          to.slot,
+          to.id,
+          rnd(nx * Math.max(push, 3)),
+          rnd(nz * Math.max(push, 3)),
+        ]);
         if (from.slot >= 0) {
           const owner = [...squads.values()].find((s) => s.k.slot === from.slot);
           if (owner) ctx.addStat(owner.id, 'foes', 1);
@@ -394,7 +419,42 @@ export default defineGame({
       }
     }
 
+    function launchBody(u, dx, dz, speed) {
+      u.vx = dx * speed;
+      u.vz = dz * speed;
+      u.vy = Math.max(3.7, speed * 0.8);
+      u.y = 0.01;
+      u.bounce = speed >= 6;
+    }
+
+    function shoot(u, v) {
+      const bomb = u.kind === 'bomber';
+      const duration = bomb ? 1.55 : Math.max(0.25, distance(u, v) / 16);
+      shots.push({ bomb, source: point(u), ...point(v), at: ctx.time + duration, duration });
+      u.ready = ctx.time + (bomb ? 3.9 : 1.85);
+      u.swing = ctx.time + 0.3;
+    }
+
     function projectiles(allies, dt) {
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const shot = shots[i];
+        if (shot.at > ctx.time) continue;
+        shots.splice(i, 1);
+        if (shot.bomb) {
+          effects.push(['blast', rnd(shot.x), rnd(shot.z)]);
+          for (const a of allies)
+            if (distance(a, shot) <= blastRadius) damage({ ...shot, slot: -1 }, a, 11, 6.8);
+          // A bad lob can also scatter the thrower's own front line.
+          for (const e of enemies)
+            if (living(e) && !e.y && e.kind !== 'baron' && distance(e, shot) <= blastRadius) {
+              const angle = Math.atan2(e.x - shot.x, e.z - shot.z);
+              launchBody(e, Math.sin(angle), Math.cos(angle), 4);
+            }
+        } else {
+          const hit = nearest(shot, allies);
+          if (hit && distance(hit, shot) < 1.05) damage({ ...shot.source, slot: -1 }, hit, 8);
+        }
+      }
       for (let i = meals.length - 1; i >= 0; i--) {
         const { target, at } = meals[i];
         if (ctx.time < at) continue;
@@ -417,13 +477,9 @@ export default defineGame({
           if (!living(a) || w.hit.has(a.id) || a.y > 1 || distance(a, w) > 1.22) continue;
           w.hit.add(a.id);
           if (a.slot < 0) damage(w.owner, a, 17 * w.power);
-          if (!living(a) || a.kind === 'boss') continue;
+          if (!living(a) || a.kind === 'boss' || a.kind === 'baron') continue;
           // A friendly pratfall never costs health.
-          const speed = a.slot < 0 ? 6 : 4;
-          a.vx = dx * speed;
-          a.vz = dz * speed;
-          a.vy = speed * 0.85;
-          a.y = 0.01;
+          launchBody(a, dx, dz, a.slot < 0 ? 6 : 4);
         }
       }
     }
@@ -478,32 +534,79 @@ export default defineGame({
         ) || nearest(u, allies);
       if (!v || u.y > 0) return;
       const d = distance(u, v);
-      if (u.kind === 'boss') {
+      if (u.kind === 'archer' || u.kind === 'bomber') {
+        const reach = u.kind === 'archer' ? 12 : 13;
+        if (d <= reach) {
+          // Fan out volleys in the practice encounters so individual fuses can be read.
+          if (!u.alert && mode === u.kind) u.ready = ctx.time + (u.id % 3) * 0.38;
+          u.alert = true;
+          u.face = Math.atan2(u.x - v.x, u.z - v.z);
+          if (ctx.time >= u.ready) shoot(u, v);
+        } else if (u.alert || enemies.some((e) => e.hp < e.max)) stepTo(u, v, 3, dt);
+        return;
+      }
+      if (slamRadius[u.kind]) {
+        const baron = u.kind === 'baron';
+        if (baron && !u.alert && d > 10 && u.hp === u.max) return;
+        u.alert = true;
         if (u.wind) {
           if (ctx.time >= u.wind) {
-            for (const a of allies) if (distance(u, a) < 4.4) damage(u, a, 18, 8.8);
-            effects.push(['slam', rnd(u.x), rnd(u.z)]);
+            for (const a of allies)
+              if (distance(u, a) < slamRadius[u.kind]) damage(u, a, baron ? 13 : 18, baron ? 6.4 : 8.8);
+            effects.push(['slam', rnd(u.x), rnd(u.z), slamRadius[u.kind]]);
             u.wind = 0;
             u.swing = ctx.time + 0.3;
-            u.ready = ctx.time + 2.15;
+            u.ready = ctx.time + (baron ? 2.6 : 2.15);
           }
-        } else if (d < 3.4 && ctx.time >= u.ready) u.wind = ctx.time + 1;
-        else if (d > 1.9) stepTo(u, v, 3.7, dt);
-      } else if (d < 1.55) attack(u, v, 9, 1.12);
-      else if (d < 8 || u.alert) {
+        } else if (d < (baron ? 3 : 3.4) && ctx.time >= u.ready) u.wind = ctx.time + (baron ? 0.8 : 1);
+        else if (d > 1.9) stepTo(u, v, baron ? 3.2 : 3.7, dt);
+      } else if (d < 1.55) {
+        if (u.kind === 'shield') attack(u, v, 7, 1.6, 4.2);
+        else attack(u, v, 9, 1.12);
+      } else if (d < 8 || u.alert || u.hp < u.max) {
         u.alert = true;
-        stepTo(u, v, 3.5, dt);
+        stepTo(u, v, u.kind === 'shield' ? 2.9 : 3.5, dt);
+      }
+    }
+
+    // A hard hit can bowl over one bystander on the way down. Transfer
+    // momentum only, and cap the secondary impulse below the chaining threshold.
+    function collideOnLanding(u, units) {
+      if (u.vy >= 0 || u.y > 1.05 || !u.bounce) return;
+      const speed = Math.hypot(u.vx, u.vz);
+      if (speed < 6) return;
+      for (const other of units) {
+        if (other === u || !living(other) || other.y || slamRadius[other.kind] || other.safe > ctx.time)
+          continue;
+        const dx = other.x - u.x,
+          dz = other.z - u.z;
+        if (dx * dx + dz * dz > 1.05 || dx * u.vx + dz * u.vz <= 0) continue;
+        launchBody(other, u.vx / speed, u.vz / speed, Math.min(4.5, speed * 0.55));
+        u.vx *= 0.45;
+        u.vz *= 0.45;
+        effects.push(['bump', rnd(other.x), rnd(other.z)]);
+        break;
       }
     }
 
     function physics(units, dt) {
       for (const u of units) {
         if (u.y > 0) {
+          collideOnLanding(u, units);
           u.x += u.vx * dt;
           u.z += u.vz * dt;
           u.vy -= 20 * dt;
           u.y = Math.max(0, u.y + u.vy * dt);
-          if (!u.y) effects.push(['land', rnd(u.x), rnd(u.z)]);
+          if (!u.y) {
+            effects.push(['land', rnd(u.x), rnd(u.z)]);
+            if (u.bounce) {
+              u.bounce = false;
+              u.vy = -u.vy * 0.34;
+              u.vx *= 0.42;
+              u.vz *= 0.42;
+              u.y = 0.01;
+            } else u.vx = u.vy = u.vz = 0;
+          }
         }
       }
       for (let i = 0; i < units.length; i++) {
@@ -513,7 +616,12 @@ export default defineGame({
           const b = units[j];
           if (b.y || !living(b)) continue;
           const d = distance(a, b),
-            r = a.kind === 'boss' || b.kind === 'boss' ? 1.45 : 0.87;
+            r =
+              a.kind === 'boss' || b.kind === 'boss'
+                ? 1.45
+                : a.kind === 'baron' || b.kind === 'baron'
+                  ? 1.12
+                  : 0.87;
           if (d >= r) continue;
           const f = ((r - d) * 0.42) / (d || 1);
           const x = (d ? a.x - b.x : 1) * f,
@@ -574,6 +682,7 @@ export default defineGame({
       let result;
       if (fallen && !ctx.settings.gentle) result = 'The crowns have fallen';
       else if (wave === 0 && !enemies.some(living)) {
+        shots.length = 0;
         wave = 1;
         award('Bridge secured', { x: 0, z: -6 });
         rally = ctx.time + 22;
@@ -612,6 +721,14 @@ export default defineGame({
         merchant: { x: rnd(cart.x), z: rnd(cart.z), offers },
         reward: reward && reward.until > ctx.time ? reward.reason : null,
         earnings,
+        shots: shots.map((s) => [
+          s.bomb ? 1 : 0,
+          rnd(s.source.x),
+          rnd(s.source.z),
+          rnd(s.x),
+          rnd(s.z),
+          rnd(1 - (s.at - ctx.time) / s.duration),
+        ]),
         wheels: wheels.map((w) => [w.id, rnd(w.x), rnd(w.z), rnd(w.face)]),
         units: units.map(pack),
         effects,

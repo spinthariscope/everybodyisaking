@@ -1,3 +1,4 @@
+import { enemyTypes, blastRadius } from '../shared/enemies.js';
 import { h } from '/client/kit/index.js';
 import { orders, kingdoms, distance, catapult, wet } from '../shared/field.js';
 
@@ -227,6 +228,11 @@ export function hud(api, changeView, decree, toggleQuality, command) {
       put(roll, troops.length + ' troops  ·  ' + orders[order] + ' · ' + standards[b.style].name);
       bars(hp, k[7] / k[8]);
       const foe = enemies.find((u) => u[2] === 'boss');
+      const baron = enemies.find((u) => u[2] === 'baron');
+      const danger = state.shots.some(
+        ([bomb, , , x, z]) => bomb && Math.hypot(k[3] - x, k[4] - z) < blastRadius,
+      );
+      const opponent = api.settings.opposition || 'mixed';
       put(
         title,
         foe
@@ -234,10 +240,13 @@ export function hud(api, changeView, decree, toggleQuality, command) {
           : state.wave === 1
             ? 'Bridge secured'
             : k[4] > 5
-              ? 'Cross the bridge'
-              : 'Bandits left • ' + enemies.length,
+              ? enemyTypes[opponent]?.name || 'Cross the bridge'
+              : baron
+                ? 'Baron Bonk • ' + enemies.length + ' left'
+                : 'Enemies left • ' + enemies.length,
       );
-      track.hidden = !foe;
+      track.hidden = !foe && (!baron || k[4] > 5);
+      if (baron) bars(boss, baron[7] / baron[8]);
       if (foe) bars(boss, foe[7] / foe[8]);
       const down = state.units.find((u) => u[2] === 'king' && !u[7]);
       choice.hidden = finished || state.wave !== 1 || !!bonus || !k[7] || api.spectating;
@@ -248,30 +257,39 @@ export function hud(api, changeView, decree, toggleQuality, command) {
           : api.settings.gentle
             ? 'Recovering…'
             : 'An ally can rescue your crown'
-        : down
-          ? 'Stand by the fallen crown to rescue your ally'
-          : state.wave === 1 && bonus
-            ? 'Waiting for the other kings…'
-            : k[5] > 1
-              ? 'Long live the king!'
-              : wet(k[3], k[4])
-                ? 'Swim to a bank or back to the bridge'
-                : distance({ x: k[3], z: k[4] }, catapult) < 3.1
-                  ? state.reload
-                    ? 'Reloading  ' + state.reload + 's'
-                    : 'E   •   Launch everyone nearby!'
-                  : foe?.[11]
-                    ? 'Get out of the red circle!'
-                    : foe && !troops.length
-                      ? 'Hold Space to fight the Black Knight'
-                      : state.reward
-                        ? state.reward + ' • +10 gold each'
-                        : crown[8] && state.wave !== 1 && crown[6] >= 10
-                          ? 'M   •   Trade with the traveling merchant'
-                          : state.wave === 0 && k[4] < 10 && order === 0
-                            ? 'Throw your banner across the bridge'
-                            : '';
-      put(cue, finished || !choice.hidden ? '' : msg);
+        : danger
+          ? 'Bomb! Leave the orange circle'
+          : baron?.[11] && Math.hypot(k[3] - baron[3], k[4] - baron[4]) < 4.5
+            ? 'Dodge the hammer!'
+            : down
+              ? 'Stand by the fallen crown to rescue your ally'
+              : state.wave === 1 && bonus
+                ? 'Waiting for the other kings…'
+                : k[5] > 1
+                  ? 'Long live the king!'
+                  : wet(k[3], k[4])
+                    ? 'Swim to a bank or back to the bridge'
+                    : distance({ x: k[3], z: k[4] }, catapult) < 3.1
+                      ? state.reload
+                        ? 'Reloading  ' + state.reload + 's'
+                        : 'E   •   Launch everyone nearby!'
+                      : foe?.[11]
+                        ? 'Get out of the red circle!'
+                        : foe && !troops.length
+                          ? 'Hold Space to fight the Black Knight'
+                          : state.reward
+                            ? state.reward + ' • +10 gold each'
+                            : crown[8] && state.wave !== 1 && crown[6] >= 10
+                              ? 'M   •   Trade with the traveling merchant'
+                              : state.wave === 0 && k[4] < 10 && order === 0
+                                ? 'Throw your banner across the bridge'
+                                : '';
+      put(
+        cue,
+        finished || !choice.hidden
+          ? ''
+          : msg || (!state.wave && k[4] > 10 ? enemyTypes[opponent]?.tip || '' : ''),
+      );
     },
     result(r, stats) {
       finished = true;

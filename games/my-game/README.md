@@ -50,6 +50,19 @@ The top-right counter shows the frames drawn per second and network round-trip t
 
 Click the counter or press **F** to switch between **Auto** and **Fast** on your computer. Auto adjusts 3D resolution as performance changes. Fast uses a smaller fixed drawing buffer. The interface stays sharp in both modes. Hover over the counter to check the current buffer size. Compare the readings after a few seconds at the same spot on the hill, then again in combat.
 
+## Try each opponent
+
+In the lobby, choose **Bridge opponents** before starting. **Mixed • all enemy types** starts the first player against two bandits and one of each new enemy. Select a practice encounter to face just that type on the bridge. **Bandits** restores the original lineup. The final Black Knight battle follows every lineup. **Little Kings** is useful for trying hits repeatedly.
+
+| Lobby choice | Look for | Try this |
+| --- | --- | --- |
+| Archers | Green hats and longbows | Move sideways after they fire. Arrows hit the spot they aimed at. |
+| Shield bearers | Tall blue shields with gold rims | Frontal hits deal 40% damage. Get behind them or attack during a knockback. |
+| Bomb throwers | Goggles, orange helmets and lit bombs | Move out of the orange circle before the blast. The blast can toss the thrower's own troops. |
+| Baron Bonk | Horned helmet and a giant gold hammer | Bait the red circle, recall your army, then charge after the slam. The Baron resists knockback and has extra health in practice. |
+
+The host handles airborne movement, bounces and collisions. A hard landing can knock over one other character without extra damage. Fallen troops use short-lived jointed ragdolls on each screen, capped at ten. Only their poses can differ between players. Fallen kings still leave a crown for rescue.
+
 ## Try all five classes
 
 Leave **Playtest • all five classes** enabled in the lobby for one of each class and a guaranteed Cheesemonger in the shop. With it off, a second Knight takes the fifth spot and the shop rolls a 20% chance of stocking a Cheesemonger for everyone in that match.
@@ -70,9 +83,9 @@ Move the pointer over the field to preview a throw. The cyan pennant marks the l
 
 ## Shared rewards and the traveling merchant
 
-Every king earns 10 gold for the first bandit defeated and 10 more for clearing the bridge. Each of the two treasure chests adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
+Every king earns 10 gold for the first enemy defeated and 10 more for clearing the bridge. Each of the two treasure chests adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
 
-Look for the red and cream cart on the left as you descend. Press **M** within five metres of it to trade. The merchant crosses the river after the bandits fall. Everyone can also shop directly in the decree window before choosing a bonus. You can skip the shop and choose immediately.
+Look for the red and cream cart on the left as you descend. Press **M** within five metres of it to trade. The merchant crosses the river after the bridge is clear. Everyone can also shop directly in the decree window before choosing a bonus. You can skip the shop and choose immediately.
 
 Each king can hire one recruit and buy one feast per battle. The cart always offers a Knight (10) and two randomly chosen classes from Wizard (15), Jester (15) and Chef (20). A rare Cheesemonger costs 20 when stocked. The feast (10) fully heals your surviving troops and king. Everyone sees the same goods and buying a recruit leaves it available for other players.
 
@@ -92,7 +105,7 @@ Each king can hire one recruit and buy one feast per battle. The cart always off
 | Mouse wheel or two-finger scroll | Scroll down for tactical view and up for chase view. Momentum from one swipe keeps the selected view. |
 | Tab / Enter / Esc | Scores, chat and the multiplayer menu. |
 
-After the bandits fall, shop if you wish, then click a decree. Every king chooses separately. Missing the 22-second window grants two knights. When the Black Knight winds up, get clear of the red circle. If a king falls, stand by the crown for 1.25 seconds. Losing every crown ends a Normal match. In Little Kings, a fallen king returns after four seconds.
+After the bridge is clear, shop if you wish, then click a decree. Every king chooses separately. Missing the 22-second window grants two knights. When the Black Knight winds up, get clear of the red circle. If a king falls, stand by the crown for 1.25 seconds. Losing every crown ends a Normal match. In Little Kings, a fallen king returns after four seconds.
 
 ## Develop
 
@@ -104,6 +117,8 @@ Start with [the kit guide](../../docs/making-a-game.md). Run `npm run dev` from 
 | shared/field.js | Terrain, colors, river and catapult coordinates |
 | shared/companies.js | Classes, banner perks, prices, resources and recall |
 | client/roster.js | Roster, banner perks and shop |
+| shared/enemies.js | Enemy lineups, health, attack radii and shield coverage |
+| client/ragdoll.js | Falling bodies, joints and ground contacts |
 | client/art.js | Procedural low-poly models and landscape |
 | client/index.js | Camera, interpolation, controls, effects and sound |
 | client/hud.js | Banner controls, objectives, decrees and results |
@@ -133,6 +148,6 @@ For a mixed-device test, use one Mac and one Windows PC. Have one king plant a G
 
 ## What this test covers
 
-This is one short, fixed encounter. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, campaign saves and shared-screen play are outside this build.
+This is a short bridge encounter with selectable enemies and a final boss. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, campaign saves and shared-screen play are outside this build.
 
 The next test is whether a child can identify their own troops after the two armies cross. If that works, try larger armies and measure frame time and snapshot size on the slowest device before building more regions. The current collision pass compares every pair of units. The link-hosted version also depends on one player's browser staying connected.

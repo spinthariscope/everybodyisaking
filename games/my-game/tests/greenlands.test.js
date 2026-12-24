@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import game from '../server.js';
+import { blocksHit } from '../shared/enemies.js';
 import { landingPoint, throwRange } from '../shared/companies.js';
 import bot from '../bot.js';
 import { movementPreview } from '../client/motion.js';
 
-function room(n = 1, gentle = false, showcase = true) {
+function room(n = 1, gentle = false, showcase = true, opposition = 'mixed') {
   const ctx = {
     time: 0,
-    settings: { gentle, showcase },
+    settings: { gentle, showcase, opposition },
     addStat() {},
     broadcast(t, state) {
       this.state = state;
@@ -114,12 +115,13 @@ test('an ally can bring a crown back into the same battle', () => {
   ctx.addStat = (id, key) => {
     if (id === 'p1' && key === 'saves') rescues++;
   };
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 160; i++) {
     if (i < 86) send(0, 'input', { x: 0, z: -1 });
     tick();
   }
   assert.equal(king()[7], 0);
   assert.ok(!ctx.result);
+  send(1, 'recall');
   for (let i = 0; i < 170 && !rescues; i++) {
     const dx = king()[3] - king(1)[3],
       dz = king()[4] - king(1)[4],
@@ -134,6 +136,7 @@ test('an ally can bring a crown back into the same battle', () => {
 test('a missed decree gives two soldiers and cannot be claimed twice', () => {
   const { ctx, tick, send } = room(1, true);
   for (let i = 0; i < 75; i++) {
+    if (i === 35) send(0, 'throw', { x: 0, z: -8 });
     send(0, 'input', { x: 0, z: -1, attack: true });
     tick();
   }
@@ -340,4 +343,69 @@ test('throw preview and in-flight target agree with the landed banner at map and
     assert.equal(result.flying, false);
     assert.ok(Math.hypot(result.x - point.x, result.z - point.z) < 0.01);
   }
+});
+
+test('the mixed playtest includes every enemy and still rewards the first defeat', () => {
+  const { ctx, tick, send } = room();
+  assert.deepEqual(
+    new Set(ctx.state.units.filter((u) => u[1] === -1).map((u) => u[2])),
+    new Set(['archer', 'shield', 'baron', 'bandit', 'bomber']),
+  );
+  walk(send, tick, 35, 0, -1);
+  send(0, 'throw', { x: 0, z: -8 });
+  for (let i = 0; i < 250 && !ctx.state.earnings; i++) tick();
+  assert.equal(ctx.state.earnings, 10);
+});
+
+test('shield coverage depends on facing and breaks when airborne', () => {
+  const unit = { kind: 'shield', x: 0, z: 0, face: Math.PI, y: 0 };
+  assert.ok(blocksHit(unit, { x: 0, z: 2 }));
+  assert.ok(!blocksHit(unit, { x: 0, z: -2 }));
+  assert.ok(!blocksHit(unit, { x: 3, z: 0 }));
+  assert.ok(!blocksHit({ ...unit, y: 0.6 }, { x: 0, z: 2 }));
+});
+
+for (const kind of ['shield', 'archer', 'bomber', 'baron', 'bandit']) {
+  test('practice encounter • ' + kind, () => {
+    const { ctx, tick, send } = room(1, true, true, kind);
+    const enemies = ctx.state.units.filter((u) => u[1] === -1);
+    assert.ok(enemies.length && enemies.every((u) => u[2] === kind));
+    const seen = new Set();
+    for (let i = 0; i < 320 && !ctx.state.wave; i++) {
+      if (i === 35) send(0, 'throw', { x: 0, z: -9 });
+      if (i < 80) send(0, 'input', { x: 0, z: -1, attack: true });
+      const s = tick();
+      for (const shot of s.shots) seen.add(shot[0] ? 'bomb' : 'arrow');
+      for (const e of s.effects) seen.add(e[0]);
+      for (const u of s.units) {
+        if (u[11]) seen.add('warning');
+        assert.ok(u.slice(3, 8).every(Number.isFinite));
+      }
+    }
+    assert.equal(ctx.state.wave, 1, kind);
+    assert.ok(seen.has('fall'));
+    const expected = {
+      shield: ['block'],
+      archer: ['arrow'],
+      bomber: ['bomb', 'blast'],
+      baron: ['warning', 'slam'],
+      bandit: [],
+    };
+    for (const event of expected[kind]) assert.ok(seen.has(event), event);
+  });
+}
+
+test('hard hits bounce, transfer momentum and settle during a mixed charge', () => {
+  const { tick, send, ctx } = room(1, true);
+  let bounce = false,
+    collision = false;
+  for (let i = 0; i < 320 && !ctx.state.wave; i++) {
+    if (i === 35) send(0, 'throw', { x: 0, z: -9 });
+    if (i < 80) send(0, 'input', { x: 0, z: -1, attack: true });
+    const s = tick();
+    if (s.effects.some((e) => e[0] === 'bump')) collision = true;
+    if (s.effects.some((e) => e[0] === 'land') && s.units.some((u) => u[5] === 0.01)) bounce = true;
+  }
+  assert.ok(bounce && collision);
+  assert.ok(tick(45).units.every((u) => u[5] === 0));
 });
