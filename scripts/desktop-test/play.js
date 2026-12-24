@@ -114,7 +114,7 @@ try {
     await visible(g, '.roll', '5 troops · Follow');
     await visible(g, '.royal .name', p === a ? 'Rowan' : 'Pip');
     await visible(g, '.royal .tag', p === a ? 'Pip' : 'Rowan');
-    const size = await g.locator('canvas').evaluate((canvas) => {
+    const size = await g.locator('canvas:not(.atlas canvas)').evaluate((canvas) => {
       const gl = canvas.getContext('webgl2');
       if (!gl || gl.isContextLost()) return null;
       const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -135,6 +135,11 @@ try {
   const host = game(a),
     guest = game(b);
   await a.bringToFront();
+  await a.keyboard.press('g');
+  await visible(host, '.atlas.large', 'CLOSE MAP');
+  assert.equal(await guest.locator('.atlas.large').count(), 0);
+  await host.locator('.atlas.large').click();
+  await visible(host, '.atlas', 'G · MAP');
   await host.locator('.perf').click();
   await visible(host, '.perf', 'Fast');
   await visible(guest, '.perf', 'Auto');
@@ -147,7 +152,7 @@ try {
   await visible(host, '.view', 'Tactical view');
   // Separate by animation frames to reproduce momentum scrolling, including a second event in the same direction.
   for (const deltaY of [30, 8, -30]) {
-    await host.locator('canvas').evaluate(async (canvas, dy) => {
+    await host.locator('canvas:not(.atlas canvas)').evaluate(async (canvas, dy) => {
       canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true }));
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
     }, deltaY);
@@ -172,7 +177,7 @@ try {
   await a.keyboard.press('r');
   await visible(host, '.orders', 'Plant');
   await b.bringToFront();
-  const canvas = guest.locator('canvas');
+  const canvas = guest.locator('canvas:not(.atlas canvas)');
   const bounds = await canvas.boundingBox();
   const position = { x: bounds.width * 0.5, y: bounds.height * 0.55 };
   await canvas.hover({ position });

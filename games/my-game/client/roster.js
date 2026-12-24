@@ -83,6 +83,18 @@ export function roster(api) {
         h('div.roletag', h('div', classes[kind].name), h('small', classes[kind].role)),
       ),
     );
+    if (state.world) {
+      const missing = state.world.wounded.filter((u) => u[1] === slot);
+      if (missing.length)
+        army.push(
+          h(
+            'small.footer',
+            'Wounded: ' +
+              missing.map((u) => classes[u[2]].name).join(', ') +
+              '. Plant a banner by their helmets or visit a campfire.',
+          ),
+        );
+    }
     const shop = h('div.store');
     for (const kind of state.merchant.offers) {
       const feast = kind === 'feast';
@@ -106,8 +118,8 @@ export function roster(api) {
         'small',
         !nearby
           ? 'Visit the striped cart or shop when the bridge is clear.'
-          : (hired ? 'Recruit hired. ' : 'One hire per king. ') +
-              (feasted ? 'Feast served.' : 'A feast heals all your wounded troops and king.'),
+          : (hired ? 'Recruit hired. ' : 'One hire per stop. ') +
+              (feasted ? 'Feast served.' : 'A feast heals your standing army and king.'),
       ),
     );
     if (choosing) {

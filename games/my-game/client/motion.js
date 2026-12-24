@@ -1,8 +1,9 @@
+import { skirmishBounds } from '../shared/adventure.js';
 import { wet, kingSpeed } from '../shared/field.js';
 
 // Only preview movement on the player's own screen. Every new snapshot replaces
 // the base position, so lag, collisions or a lost key release cannot cause drift.
-export function movementPreview() {
+export function movementPreview(bounds = skirmishBounds) {
   const changes = [];
   function set(x, z, time) {
     const last = changes.at(-1);
@@ -20,8 +21,8 @@ export function movementPreview() {
       const move = changes[i];
       const ms = (changes[i + 1]?.time ?? now) - Math.max(from, move.time);
       const step = ((kingSpeed * ms) / 1000) * (wet(x, z) ? 0.42 : 1);
-      x = Math.max(-14, Math.min(14, x + move.x * step));
-      z = Math.max(-23, Math.min(26, z + move.z * step));
+      x = Math.max(-bounds.width, Math.min(bounds.width, x + move.x * step));
+      z = Math.max(bounds.north, Math.min(26, z + move.z * step));
     }
     return { x, z };
   }

@@ -1,3 +1,4 @@
+import { adventureBounds, skirmishBounds } from '../shared/adventure.js';
 import { ragdoll } from './ragdoll.js';
 import { defineClientGame, Input, sfx, h, lerp, lerpAngle } from '/client/kit/index.js';
 import { THREE as T, loop } from '/client/kit/three.js';
@@ -16,12 +17,14 @@ export default defineClientGame({
     const gl = stage.canvas.getContext('webgl2');
     const { camera, scene } = stage;
     const input = new Input(api, stage.canvas, { pointerLock: false });
-    const sceneryTick = scenery(stage, software),
+    const adventure = api.settings.journey !== 'skirmish';
+    const bounds = adventure ? adventureBounds : skirmishBounds;
+    const sceneryTick = scenery(stage, software, adventure),
       units = new Map(),
       sparks = [];
     const bodies = [];
     const props = battlefield(scene);
-    const preview = movementPreview();
+    const preview = movementPreview(bounds);
     let received = 0;
     let state,
       own,
@@ -214,7 +217,7 @@ export default defineClientGame({
         ray.ray.at(d, hit);
         if (hit.y <= height(hit.x, hit.z)) break;
       }
-      return landingPoint(self, hit);
+      return landingPoint(self, hit, bounds);
     }
     function toss() {
       const self = key && units.get(key[0]);
@@ -309,6 +312,7 @@ export default defineClientGame({
       if (input.pressed('KeyV')) change();
       else if (scroll && !input.blocked) change(scroll > 0);
       if (input.pressed('KeyE') && !api.spectating) api.send('launch');
+      if (input.pressed('KeyG')) ui.toggleMap();
       if (input.pressed('KeyM')) ui.toggleBook();
       if (input.pressed('KeyR')) command('recall');
       const time = performance.now();
@@ -435,7 +439,7 @@ export default defineClientGame({
             'px)';
         }
       launched = Math.max(0, launched - dt * 1.55);
-      sceneryTick(now, Math.sin(launched * Math.PI));
+      sceneryTick(now, Math.sin(launched * Math.PI), self, state);
       // Keep processing controls while the software renderer finishes the last frame.
       if (pendingFrame) {
         if (gl.clientWaitSync(pendingFrame, 0, 0) === gl.TIMEOUT_EXPIRED) return;

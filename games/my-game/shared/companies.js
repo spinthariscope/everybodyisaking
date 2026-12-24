@@ -1,3 +1,4 @@
+import { skirmishBounds } from './adventure.js';
 export const standards = [
   { name: 'Fortress', perk: 'Take 25% less damage', mark: 0 },
   { name: 'Valor', perk: 'Deal 25% more damage', mark: 2 },
@@ -18,9 +19,9 @@ export const tradeRange = 5;
 export const radius = [5, 11, 6];
 export const throwRange = 15;
 // Both the reticle and authoritative throw clamp the aim to the map before limiting reach.
-export function landingPoint(king, aim) {
-  const dx = Math.max(-14, Math.min(14, aim.x)) - king.x;
-  const dz = Math.max(-23, Math.min(26, aim.z)) - king.z;
+export function landingPoint(king, aim, bounds = skirmishBounds) {
+  const dx = Math.max(-bounds.width, Math.min(bounds.width, aim.x)) - king.x;
+  const dz = Math.max(bounds.north, Math.min(26, aim.z)) - king.z;
   const scale = Math.min(1, throwRange / (Math.hypot(dx, dz) || 1));
   return { x: king.x + dx * scale, z: king.z + dz * scale };
 }

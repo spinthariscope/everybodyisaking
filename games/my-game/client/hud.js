@@ -1,3 +1,5 @@
+import { atlas, mapCss } from './atlas.js';
+import { sites, camps, passOpen, nextSite, prisoner } from '../shared/adventure.js';
 import { enemyTypes, blastRadius } from '../shared/enemies.js';
 import { h } from '/client/kit/index.js';
 import { orders, kingdoms, distance, catapult, wet } from '../shared/field.js';
@@ -72,6 +74,7 @@ const css = `
 
 export function hud(api, changeView, decree, toggleQuality, command) {
   const company = roster(api);
+  const map = atlas();
   const shield = h('div.shield', crest()),
     name = h('div.name'),
     hp = h('div'),
@@ -143,7 +146,8 @@ export function hud(api, changeView, decree, toggleQuality, command) {
   const hint = h('div.throwHint', 'Right-click • Throw to charge');
   const panel = h(
     'div.royal',
-    h('style', css + rosterCss),
+    h('style', css + rosterCss + mapCss),
+    map.button,
     landing,
     company.open,
     company.book,
@@ -178,7 +182,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
   return {
     panel,
     get bookOpen() {
-      return !company.book.hidden;
+      return !company.book.hidden || map.button.classList.contains('large');
     },
     showAim(pos, foes, flying, holding) {
       if (!pos && landing.hidden) return;
@@ -197,6 +201,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
           : 'Right-click • Throw to charge',
       );
     },
+    toggleMap: map.toggle,
     toggleBook() {
       if (!company.open.hidden) company.toggle();
     },
@@ -227,8 +232,10 @@ export function hud(api, changeView, decree, toggleQuality, command) {
       put(name, (api.spectating ? 'Watching ' : '') + (api.player(id)?.name || kingdoms[slot][0]));
       put(roll, troops.length + ' troops  ·  ' + orders[order] + ' · ' + standards[b.style].name);
       bars(hp, k[7] / k[8]);
-      const foe = enemies.find((u) => u[2] === 'boss');
-      const baron = enemies.find((u) => u[2] === 'baron');
+      const w = state.world;
+      const near = (u) => Math.hypot(k[3] - u[3], k[4] - u[4]);
+      const foe = enemies.find((u) => u[2] === 'boss' && (!w || near(u) < 25));
+      const baron = enemies.find((u) => u[2] === 'baron' && (!w || near(u) < 24));
       const danger = state.shots.some(
         ([bomb, , , x, z]) => bomb && Math.hypot(k[3] - x, k[4] - z) < blastRadius,
       );
@@ -251,7 +258,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
       const down = state.units.find((u) => u[2] === 'king' && !u[7]);
       choice.hidden = finished || state.wave !== 1 || !!bonus || !k[7] || api.spectating;
       put(countdown, 'Bridge secured • +10 gold each • ' + state.rally + 's to trade and choose');
-      const msg = !k[7]
+      let msg = !k[7]
         ? progress
           ? 'Rescuing crown  ' + Math.round(progress * 100) + '%'
           : api.settings.gentle
@@ -263,7 +270,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
             ? 'Dodge the hammer!'
             : down
               ? 'Stand by the fallen crown to rescue your ally'
-              : state.wave === 1 && bonus
+              : state.wave === 1 && bonus && !w
                 ? 'Waiting for the other kings…'
                 : k[5] > 1
                   ? 'Long live the king!'
@@ -284,6 +291,56 @@ export function hud(api, changeView, decree, toggleQuality, command) {
                               : state.wave === 0 && k[4] < 10 && order === 0
                                 ? 'Throw your banner across the bridge'
                                 : '';
+      map.update(state, crown, finished || !choice.hidden || !company.book.hidden);
+      if (w) {
+        const pos = { x: k[3], z: k[4] };
+        const wounds = w.wounded.filter((a) => a[1] === slot);
+        const close = w.wounded.filter((a) => Math.hypot(a[3] - k[3], a[4] - k[4]) < 6);
+        const progress = Math.max(0, ...[...wounds, ...close].map((a) => a[5]));
+        const objective = nextSite(w.stages, k[3]);
+        const here = sites.findIndex((site, i) => w.stages[i] === 1 && distance(pos, site) < 21);
+        const goal = sites[here >= 0 ? here : objective];
+        const bearing = (pt) => {
+          const x = pt.x - pos.x,
+            z = pt.z - pos.z;
+          return (
+            ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round((Math.atan2(x, -z) * 4) / Math.PI + 8) % 8] +
+            ' ' +
+            Math.round(distance(pos, pt)) +
+            ' m'
+          );
+        };
+        if (state.wave === 2 || (state.wave === 1 && bonus)) {
+          put(
+            title,
+            here >= 0
+              ? goal.name
+              : !passOpen(w.stages) && k[4] > -30
+                ? '← Woods   •   Village →'
+                : goal.name + ' ' + bearing(goal),
+          );
+        }
+        if (wounds.length)
+          put(roll, troops.length + ' troops · ' + orders[order] + ' · ' + wounds.length + ' down');
+        if (k[7] && !danger && !baron?.[11] && !foe?.[11]) {
+          if (down) msg = 'Fallen king  ' + bearing({ x: down[3], z: down[4] }) + ' • stand by the crown';
+          else if (progress) msg = 'Recovering soldiers • ' + Math.ceil(progress * 100) + '%';
+          else if (close.length)
+            msg = b.planted
+              ? 'Retrieve your banner, then plant it here'
+              : 'Q  •  Plant here to recover wounded troops';
+          else if (wounds.length && !msg) msg = 'Wounded • plant by helmets or visit a camp marked +';
+          else if (!w.freed && distance(pos, prisoner) < 10) msg = 'Free the Jester  ' + bearing(prisoner);
+          else if (
+            state.wave === 2 &&
+            !msg &&
+            camps.some((c, i) => distance(pos, c) < 4 && (!i || passOpen(w.stages)))
+          )
+            msg = 'Rest camp • wounded soldiers recover here';
+          else if (state.wave === 2 && !msg && here < 0 && !passOpen(w.stages))
+            msg = 'Clear either route • both reward the whole party';
+        }
+      }
       put(
         cue,
         finished || !choice.hidden
@@ -295,6 +352,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
       finished = true;
       company.book.hidden = true;
       company.open.hidden = true;
+      map.button.hidden = true;
       choice.hidden = true;
       end.hidden = false;
       cue.textContent = '';

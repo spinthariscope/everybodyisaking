@@ -6,10 +6,10 @@ import { landingPoint, throwRange } from '../shared/companies.js';
 import bot from '../bot.js';
 import { movementPreview } from '../client/motion.js';
 
-function room(n = 1, gentle = false, showcase = true, opposition = 'mixed') {
+function room(n = 1, gentle = false, showcase = true, opposition = 'mixed', journey = 'skirmish') {
   const ctx = {
     time: 0,
-    settings: { gentle, showcase, opposition },
+    settings: { gentle, showcase, opposition, journey },
     addStat() {},
     broadcast(t, state) {
       this.state = state;
@@ -82,30 +82,53 @@ test('an idle crown cannot drift indefinitely after losing input', () => {
   assert.equal(king()[3], x);
 });
 
-for (const n of [1, 2, 3, 4])
-  test(n + ' bot-led squad(s) can cross, choose upgrades and win', () => {
-    const { ctx, players, send, tick } = room(n);
-    const brains = [];
-    players.forEach((p, i) =>
-      bot.mount({
-        me: p.id,
-        on(t, fn) {
-          brains.push(fn);
-        },
-        send(t, d) {
-          send(i, t, d);
-        },
-      }),
-    );
-    const phases = new Set();
-    for (let i = 0; i < 1200 && !ctx.result; i++) {
+function automatedParty(n, journey = 'adventure') {
+  const party = room(n, false, true, 'mixed', journey);
+  const { players, send, tick } = party;
+  const brains = [];
+  players.forEach((p, i) =>
+    bot.mount({
+      me: p.id,
+      on(t, fn) {
+        brains.push(fn);
+      },
+      send(t, d) {
+        send(i, t, d);
+      },
+    }),
+  );
+  for (const think of brains) think(party.ctx.state);
+  return {
+    ...party,
+    advance() {
       const state = tick();
-      phases.add(state.wave);
       for (const think of brains) think(state);
-    }
-    assert.deepEqual([...phases], [0, 1, 2]);
-    assert.equal(ctx.result, 'The Greenlands are free!');
-  });
+      return state;
+    },
+  };
+}
+for (const journey of ['skirmish', 'adventure'])
+  for (const n of [1, 2, 3, 4])
+    test(journey + ' • ' + n + ' bot-led squads can finish', () => {
+      const { ctx, advance } = automatedParty(n, journey);
+      let split = false;
+      const phases = new Set();
+      for (let i = 0; i < 3000 && !ctx.result; i++) {
+        const state = advance();
+        phases.add(state.wave);
+        const st = state.world?.stages;
+        if (st?.[1] === 1 && st[2] === 1) split = true;
+        if (st?.[3]) assert.ok(st[1] === 2 || st[2] === 2);
+        if (st?.[4]) assert.equal(st[3], 2);
+      }
+      if (journey === 'adventure') {
+        assert.equal(split, n > 1);
+        assert.deepEqual(ctx.state.world.stages, [2, 2, n === 1 ? 0 : 2, 2, 2]);
+        assert.ok(ctx.state.world.secondStop);
+      }
+      assert.deepEqual([...phases], [0, 1, 2]);
+      assert.equal(ctx.result, 'The Greenlands are free!');
+    });
 
 test('an ally can bring a crown back into the same battle', () => {
   const { ctx, tick, king, send } = room(2);
@@ -408,4 +431,68 @@ test('hard hits bounce, transfer momentum and settle during a mixed charge', () 
   }
   assert.ok(bounce && collision);
   assert.ok(tick(45).units.every((u) => u[5] === 0));
+});
+
+for (const method of ['camp', 'guard', 'ally'])
+  test('recover an actual casualty via ' + method, () => {
+    const { advance, tick, send, king, ctx } = automatedParty(method === 'ally' ? 2 : 1);
+    let wounded;
+    for (let i = 0; i < 1400 && !ctx.result && !wounded; i++) wounded = advance().world.wounded[0];
+    assert.ok(wounded);
+    const [id, owner, , x, z] = wounded;
+    const i = method === 'ally' ? 1 - owner : owner;
+    send(i, 'recall');
+    const goal = method === 'camp' ? [4, -20] : [x, z];
+    for (let j = 0; j < 250; j++) {
+      const dx = goal[0] - king(i)[3],
+        dz = goal[1] - king(i)[4],
+        d = Math.hypot(dx, dz);
+      if (d < 2) break;
+      send(i, 'input', { x: dx / d, z: dz / d });
+      tick();
+    }
+    send(i, 'input', { x: 0, z: 0 });
+    if (method !== 'camp') send(i, 'plant');
+    const progress = tick(18).world.wounded.find((u) => u[0] === id)?.[5];
+    assert.ok(progress > 0 && progress < 1);
+    const recovered = tick(22).units.find((u) => u[0] === id);
+    assert.equal(recovered[1], owner);
+    assert.equal(recovered[7], Math.ceil(recovered[8] * (method === 'camp' ? 1 : 0.6)));
+  });
+
+test('one explorer finds gold and frees a Jester for both armies exactly once', () => {
+  const { ctx, king, send, tick, advance } = automatedParty(2);
+  for (let i = 0; i < 900 && ctx.state.world.stages[2] !== 2; i++) advance();
+  assert.equal(ctx.state.world.stages[2], 2);
+  for (const i of [0, 1]) {
+    send(i, 'input', { x: 0, z: 0 });
+    send(i, 'recall');
+  }
+  function visit(x, z) {
+    for (let j = 0; j < 180; j++) {
+      const dx = x - king(1)[3],
+        dz = z - king(1)[4],
+        d = Math.hypot(dx, dz);
+      if (d < 1) break;
+      send(1, 'input', { x: dx / d, z: dz / d });
+      tick();
+    }
+    send(1, 'input', { x: 0, z: 0 });
+    return tick(5);
+  }
+  const gold = ctx.state.crowns.map((c) => c[6]);
+  visit(27, -41);
+  assert.deepEqual(
+    visit(27, -41).crowns.map((c) => c[6]),
+    gold.map((n) => n + 10),
+  );
+  const count = () =>
+    ctx.state.crowns.map((c) => ctx.state.units.filter((u) => u[1] === c[1] && u[2] === 'jester').length);
+  const before = count();
+  assert.ok(visit(26, -55).world.freed);
+  visit(26, -55);
+  assert.deepEqual(
+    count(),
+    before.map((n) => n + 1),
+  );
 });

@@ -1,8 +1,19 @@
 # Everybody Is a King
 
-**The Greenlands • First playable • 1–4 players**
+**The Greenlands • 1–4 players**
 
-Each king starts with a banner and five troops. Lead your troops down the hill, cross the river and drive the bandits away. Choose a decree, then take on the Black Knight. Keep an eye on the size of his horse.
+In the lobby, choose **Adventure** for a continuous journey or **Skirmish** for the original bridge and boss fight. Each king starts with one banner, five troops and an independent camera.
+
+## Adventure
+
+1. Cross Bandit Bridge and choose a decree. Each king can leave as soon as they choose.
+2. Take the left fork into **Whispering Woods** for an ambush and a rolling log, or turn right into **Windmill Village** for bomb throwers and spinning blades. The hazards can fling friends and enemies alike. Split up freely. Clearing either route unlocks the next fight. The other stays open for extra gold.
+3. Explore the edges for treasure. Approach the village cage to free a Jester for every army. Look for the merchant at the next camp after the first route clears.
+4. Defeat the guards and **Baron Bonk** beyond the second camp. Head north to the castle and topple the **Black Knight**. His defeat ends the adventure for everyone, even if a side fight is still active.
+
+Press **G** or click the map to expand it. The ring marks your king. Numbers show the party, red dots show wounded soldiers, green crosses mark active camps and M follows the merchant. Nearby secrets appear when a king scouts them. The world keeps moving while the map is open.
+
+**Recovering soldiers** — A helmet marks each wounded soldier. Recall with **R**, then tap **Q** to plant a guard banner within six metres. After two seconds, nearby wounded soldiers from any army get back up with 60% health. Alternatively, stand within four metres of an active campfire for two seconds to recover all of your own missing troops at full health. A thrown banner orders a charge and cannot heal. Fallen kings still need a crown rescue.
 
 ## Mac and Windows cross-play
 
@@ -20,7 +31,7 @@ npm run play -- --game=my-game
 
 1. At [localhost:8080](http://localhost:8080/?game=my-game), choose **Everybody Is a King**. Enter a name and create a room. Enable **Little Kings** for half damage and automatic crown recovery.
 2. Open the invite link in a second window, or enter the six-character room code under **Join room**. Use a different name. Each player gets their own camera. Only the focused window takes keyboard input. For simultaneous play, use separate computers.
-3. Have the host press **Start match**. You can also start alone or add a bot in the lobby. All bots use the same tactics in this build.
+3. Have the host press **Start match**. You can also start alone or add a bot in the lobby. Bots favor alternate branches based on their player number.
 4. Walk down the hill together. Try throwing a banner across the bridge while the other king guards the near bank. Next round, send both together. Compare which soldiers get through.
 
 ## Play on separate computers
@@ -52,7 +63,7 @@ Click the counter or press **F** to switch between **Auto** and **Fast** on your
 
 ## Try each opponent
 
-In the lobby, choose **Bridge opponents** before starting. **Mixed • all enemy types** starts the first player against two bandits and one of each new enemy. Select a practice encounter to face just that type on the bridge. **Bandits** restores the original lineup. The final Black Knight battle follows every lineup. **Little Kings** is useful for trying hits repeatedly.
+In the lobby, choose **Bridge opponents** before starting. **Mixed patrol** puts archers, a shield bearer, a bomber and bandits at the bridge. In Skirmish, Baron Bonk also fights at the bridge. Select a practice encounter to face just that type on the bridge. **Bandits** restores the original lineup. The final Black Knight battle follows every lineup. **Little Kings** is useful for trying hits repeatedly.
 
 | Lobby choice | Look for | Try this |
 | --- | --- | --- |
@@ -83,11 +94,11 @@ Move the pointer over the field to preview a throw. The cyan pennant marks the l
 
 ## Shared rewards and the traveling merchant
 
-Every king earns 10 gold for the first enemy defeated and 10 more for clearing the bridge. Each of the two treasure chests adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
+Every king earns 10 gold for the first enemy defeated and 10 more for clearing the bridge. Each treasure chest (six in Adventure, two in Skirmish) adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
 
 Look for the red and cream cart on the left as you descend. Press **M** within five metres of it to trade. The merchant crosses the river after the bridge is clear. Everyone can also shop directly in the decree window before choosing a bonus. You can skip the shop and choose immediately.
 
-Each king can hire one recruit and buy one feast per battle. The cart always offers a Knight (10) and two randomly chosen classes from Wizard (15), Jester (15) and Chef (20). A rare Cheesemonger costs 20 when stocked. The feast (10) fully heals your surviving troops and king. Everyone sees the same goods and buying a recruit leaves it available for other players.
+Each cleared branch and Bonk’s Camp also pay everyone 10 gold. Each king can hire one recruit and buy one feast. These limits reset when the cart arrives at the second camp. The cart always offers a Knight (10) and two randomly chosen classes from Wizard (15), Jester (15) and Chef (20). A rare Cheesemonger costs 20 when stocked. The feast (10) fully heals your surviving troops and king. Everyone sees the same goods and buying a recruit leaves it available for other players.
 
 ## Controls
 
@@ -100,6 +111,7 @@ Each king can hire one recruit and buy one feast per battle. The cart always off
 | R | Recall the banner even in flight and regroup around the king. |
 | Space or left click | Swing at a nearby target. Hold to keep fighting. |
 | E | Fire the catapult on the right bank. Everyone close to the basket can fly. |
+| G | Expand or close the Adventure map. |
 | F or FPS counter | Switch between Auto and Fast graphics. |
 | V or view button | Toggle chase and tactical views independently. |
 | Mouse wheel or two-finger scroll | Scroll down for tactical view and up for chase view. Momentum from one swipe keeps the selected view. |
@@ -148,6 +160,6 @@ For a mixed-device test, use one Mac and one Windows PC. Have one king plant a G
 
 ## What this test covers
 
-This is a short bridge encounter with selectable enemies and a final boss. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, campaign saves and shared-screen play are outside this build.
+Adventure is a compact, hand-built map. Skirmish keeps the original short encounter. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, campaign saves and shared-screen play are outside this build.
 
 The next test is whether a child can identify their own troops after the two armies cross. If that works, try larger armies and measure frame time and snapshot size on the slowest device before building more regions. The current collision pass compares every pair of units. The link-hosted version also depends on one player's browser staying connected.

@@ -1,3 +1,14 @@
+import {
+  adventureBounds,
+  skirmishBounds,
+  caches,
+  sites,
+  passOpen,
+  camps,
+  hazardPositions,
+  prisoner,
+  mill,
+} from './shared/adventure.js';
 import { enemyTypes, enemyOptions, formation, blastRadius, slamRadius, blocksHit } from './shared/enemies.js';
 import {
   banner,
@@ -39,7 +50,19 @@ export default defineGame({
   tickRate: 20,
   resultsSeconds: 8,
   settings: {
-    opposition: { label: 'Bridge opponents', default: 'mixed', options: enemyOptions },
+    journey: {
+      label: 'Journey',
+      default: 'adventure',
+      options: [
+        { value: 'adventure', label: 'Adventure • The Greenlands' },
+        { value: 'skirmish', label: 'Skirmish • Bridge and boss' },
+      ],
+    },
+    opposition: {
+      label: 'Bridge opponents',
+      default: 'mixed',
+      options: enemyOptions.map((o) => (o.value === 'mixed' ? { ...o, label: 'Mixed patrol' } : o)),
+    },
     showcase: { label: 'Playtest • all five classes', default: true },
     gentle: { label: 'Little Kings • half damage and automatic rescues', default: false },
   },
@@ -56,9 +79,17 @@ export default defineGame({
     ['Space', 'Swing sword'],
     ['E', 'Launch nearby allies'],
     ['V', 'Change view'],
+    ['G', 'Expand adventure map'],
   ],
   create(ctx) {
     const mode = enemyOptions.find((o) => o.value === ctx.settings.opposition)?.value || 'mixed';
+    const adventure = ctx.settings.journey !== 'skirmish';
+    const bounds = adventure ? adventureBounds : skirmishBounds;
+    const treasures = adventure ? [...chests, ...caches] : chests;
+    // 0 dormant, 1 engaged, 2 cleared. Each branch owns its own group.
+    const stages = [1, 0, 0, 0, 0];
+    let freed = false,
+      secondStop = false;
     const shots = [];
     const squads = new Map(),
       enemies = [];
@@ -69,7 +100,7 @@ export default defineGame({
       peak = 0,
       ended = false;
     let effects = [];
-    const opened = chests.map(() => false);
+    const opened = treasures.map(() => false);
     let earnings = 0,
       reward = null,
       firstDefeat = false;
@@ -82,6 +113,7 @@ export default defineGame({
       { x: 0, z: -5.5 },
       { x: -4, z: -9 },
     ];
+    if (adventure) route.push({ x: -4, z: -20 });
     let stop = 0;
     const showcase = ctx.settings.showcase !== false;
     const special = showcase || Math.random() < 0.2;
@@ -98,13 +130,20 @@ export default defineGame({
     function travel(friends, dt) {
       if (stop < route.length && (stop < 2 || wave > 0)) {
         const target = route[stop];
-        stepTo(cart, target, wave ? 5 : 2.4, dt, false);
+        stepTo(cart, target, adventure && passOpen(stages) ? 12 : wave ? 5 : 2.4, dt, false);
         if (distance(cart, target) < 0.1) {
           Object.assign(cart, target);
           stop++;
+          if (adventure && stop === route.length && passOpen(stages)) {
+            secondStop = true;
+            for (const s of squads.values()) {
+              s.hired = false;
+              s.feasted = false;
+            }
+          }
         }
       }
-      for (const [i, chest] of chests.entries()) {
+      for (const [i, chest] of treasures.entries()) {
         if (opened[i] || !friends.some((s) => living(s.k) && !s.k.y && distance(s.k, chest) < 2)) continue;
         opened[i] = true;
         award('Treasure found', chest);
@@ -149,6 +188,8 @@ export default defineGame({
         [-2.6, 3],
         [2.6, 3],
         [0, 4.2],
+        [-1.65, 4.7],
+        [1.65, 4.7],
       ][s.troops.length];
       const u = unit(s.k.slot, kind, s.k.x + dx, s.k.z + dz, classes[kind].hp);
       Object.assign(u, { dx, dz });
@@ -171,7 +212,13 @@ export default defineGame({
         slot,
         'king',
         [-2.05, 2.05, -6.3, 6.3][slot],
-        wave === 2 ? -9 : 18 + (slot > 1 ? 3 : 0),
+        adventure && stages[0] === 2
+          ? passOpen(stages)
+            ? -73
+            : -20
+          : wave === 2
+            ? -9
+            : 18 + (slot > 1 ? 3 : 0),
         100,
       );
       const s = {
@@ -191,9 +238,12 @@ export default defineGame({
       squads.set(p.id, s);
       for (const kind of ['knight', 'wizard', 'jester', 'chef', showcase ? 'cheese' : 'knight'])
         recruit(s, kind);
+      if (freed) recruit(s, 'jester');
       const count = [...squads.values()].filter((s) => s.active).length;
       if (count > peak && wave === 0) {
-        const line = formation(mode, peak > 0);
+        const line = formation(mode, peak > 0).map((kind) =>
+          adventure && mode === 'mixed' && kind === 'baron' ? 'bandit' : kind,
+        );
         for (const [i, kind] of line.entries()) {
           const j = enemies.length;
           let x = ((j % 5) - 2) * 1.8,
@@ -204,6 +254,7 @@ export default defineGame({
             z = [-10, -8, -9.5, -8, -10, -11.5][i];
           }
           const foe = unit(-1, kind, x, z, mode === 'baron' ? 175 : enemyTypes[kind].hp);
+          foe.site = 0;
           enemies.push(foe);
         }
       }
@@ -248,7 +299,7 @@ export default defineGame({
         b.charge = true;
         b.regroup = 0;
         b.flight = { ...point(base(s, b)), start: ctx.time };
-        b.spot = landingPoint(s.k, d);
+        b.spot = landingPoint(s.k, d, bounds);
       }
       if (type === 'buy' && canTrade(s) && offers.includes(d) && s.gold >= prices[d]) {
         if (d === 'feast') {
@@ -282,6 +333,8 @@ export default defineGame({
         effects.push(['block', rnd(to.x), rnd(to.z)]);
       }
       if (to.kind === 'baron') push = 0;
+      // Beyond the bridge, troops are more vulnerable. Crowns keep their usual protection.
+      if (adventure && wave > 0 && from.slot === -1 && to.kind !== 'king') n *= 1.85;
       if (to.kind === 'knight') n *= 0.65;
       if (to.fortified) n *= 0.75;
       to.hp = Math.max(0, to.hp - n * (from.slot === -1 && ctx.settings.gentle ? 0.5 : 1));
@@ -533,6 +586,13 @@ export default defineGame({
           allies.filter((a) => a.kind === 'knight' && distance(a, u) < 3.6),
         ) || nearest(u, allies);
       if (!v || u.y > 0) return;
+      if (adventure && u.site > 0) {
+        const home = sites[u.site];
+        if (distance(u, home) > 20 || distance(v, home) > 24) {
+          if (distance(u, home) > 4) stepTo(u, home, 4, dt);
+          return;
+        }
+      }
       const d = distance(u, v);
       if (u.kind === 'archer' || u.kind === 'bomber') {
         const reach = u.kind === 'archer' ? 12 : 13;
@@ -542,7 +602,7 @@ export default defineGame({
           u.alert = true;
           u.face = Math.atan2(u.x - v.x, u.z - v.z);
           if (ctx.time >= u.ready) shoot(u, v);
-        } else if (u.alert || enemies.some((e) => e.hp < e.max)) stepTo(u, v, 3, dt);
+        } else if (u.alert || enemies.some((e) => e.site === u.site && e.hp < e.max)) stepTo(u, v, 3, dt);
         return;
       }
       if (slamRadius[u.kind]) {
@@ -633,8 +693,8 @@ export default defineGame({
         }
       }
       for (const u of units) {
-        u.x = clamp(u.x, -14, 14);
-        u.z = clamp(u.z, -23, 26);
+        u.x = clamp(u.x, -bounds.width, bounds.width);
+        u.z = clamp(u.z, bounds.north, 26);
       }
     }
 
@@ -666,6 +726,117 @@ export default defineGame({
         air: rnd(p.air),
       };
     }
+    const reserves = new Set();
+    function startEncounter(i, friends, second = false) {
+      const site = sites[i];
+      stages[i] = 1;
+      const line = second ? [...site.reserves] : [...site.army];
+      const nearby = friends.filter((s) => distance(s.k, site) < 22).length;
+      if (i !== 4) for (let n = 1; n < nearby; n++) line.push('shield', 'bandit', 'archer');
+      for (const [j, kind] of line.entries()) {
+        const hp =
+          kind === 'boss'
+            ? 400 * friends.length + 100
+            : kind === 'baron'
+              ? 270 + 70 * nearby
+              : enemyTypes[kind].hp;
+        const foe = unit(
+          -1,
+          kind,
+          site.x + (kind === 'boss' ? 0 : ((j % 5) - 2) * 1.8),
+          site.z + (second ? (i === 1 ? 6 : -5) : 0) - 2 * Math.floor(j / 5),
+          hp,
+        );
+        foe.site = i;
+        foe.alert = true;
+        enemies.push(foe);
+      }
+    }
+
+    function recover(s, friends, dt) {
+      const camp =
+        living(s.k) &&
+        !s.k.y &&
+        camps.find((c, i) => distance(s.k, c) < 4 && (i ? passOpen(stages) : stages[0] === 2));
+      for (const u of s.troops) {
+        if (living(u)) continue;
+        // A planted guard banner can tend another king's wounded too.
+        const field = friends.some(
+          (a) =>
+            living(a.k) && stance(a) === 2 && !a.banner.flight && distance(a.banner.spot, u) <= radius[2],
+        );
+        u.recovery = camp || field ? (u.recovery || 0) + dt : 0;
+        if (u.recovery < 2) continue;
+        if (camp) {
+          u.x = s.k.x + u.dx;
+          u.z = s.k.z + u.dz;
+        }
+        u.recovery = 0;
+        u.hp = Math.ceil(u.max * (camp ? 1 : 0.6));
+        u.safe = ctx.time + 2;
+        u.bounce = false;
+        u.ready = ctx.time + 0.25;
+        effects.push(['heal', rnd(u.x), rnd(u.z)]);
+      }
+    }
+
+    function explore(friends, dt) {
+      for (const s of friends) recover(s, friends, dt);
+      if (!wave) return;
+      if (!freed && friends.some((s) => living(s.k) && distance(s.k, prisoner) < 2.6)) {
+        freed = true;
+        for (const s of squads.values()) recruit(s, 'jester');
+        effects.push(['hire', prisoner.x, prisoner.z]);
+      }
+      for (let i = 1; i < sites.length; i++) {
+        if (stages[i] === 2 || (i === 3 && !passOpen(stages)) || (i === 4 && stages[3] !== 2)) continue;
+        const site = sites[i];
+        if (!stages[i]) {
+          if (
+            friends.some(
+              (s) =>
+                living(s.k) &&
+                (distance(s.k, site) < 14 ||
+                  (s.banner.spot && !s.banner.flight && distance(s.banner.spot, site) < 10)),
+            )
+          )
+            startEncounter(i, friends);
+        } else if (!enemies.some((e) => living(e) && e.site === i)) {
+          if (site.reserves && !reserves.has(i)) {
+            reserves.add(i);
+            startEncounter(i, friends, true);
+            continue;
+          }
+          if (i < 3 && !passOpen(stages)) {
+            const sign = i === 1 ? -1 : 1;
+            route.push({ x: sign * 18, z: -41 }, { x: sign * 18, z: -55 }, { x: -4, z: -73 });
+          }
+          stages[i] = 2;
+          if (i !== 4) award(site.name + ' cleared', site);
+        }
+      }
+    }
+
+    function hazards(units) {
+      const { log, angle } = hazardPositions(ctx.time);
+      for (const u of units) {
+        if (!living(u) || u.y || u.safe > ctx.time || u.hazardUntil > ctx.time || slamRadius[u.kind])
+          continue;
+        const dx = u.x - mill.x;
+        if (Math.abs(u.x + 18) < 3.7 && Math.abs(u.z - log) < 0.95) {
+          launchBody(u, 0, 1, 6.1);
+        } else if (
+          Math.abs(u.z - mill.z) < 1.05 &&
+          Math.abs(dx) < 3.4 &&
+          Math.abs(Math.sin(2 * (angle - Math.atan2(-2.5, dx)))) < 0.34
+        ) {
+          launchBody(u, 1, 0, 7);
+        } else continue;
+        u.hazardUntil = ctx.time + 1.6;
+        effects.push(['bump', rnd(u.x), rnd(u.z)]);
+      }
+    }
+
     function tick(dt) {
       if (ended) return;
       const friends = [...squads.values()].filter((s) => s.active);
@@ -673,17 +844,21 @@ export default defineGame({
       for (const s of friends) kingTurn(s, friends, dt);
 
       travel(friends, dt);
+      if (adventure) explore(friends, dt);
       const allies = friends.flatMap((s) => [s.k, ...s.troops]).filter(living);
       for (const s of friends) soldiers(s, allies, dt);
       projectiles(allies, dt);
       for (const u of enemies) if (living(u)) enemyTurn(u, allies, dt);
-      physics([...allies, ...enemies.filter(living)], dt);
+      const active = [...allies, ...enemies.filter(living)];
+      if (adventure && wave > 0) hazards(active);
+      physics(active, dt);
       const fallen = friends.every((s) => !living(s.k));
       let result;
       if (fallen && !ctx.settings.gentle) result = 'The crowns have fallen';
       else if (wave === 0 && !enemies.some(living)) {
         shots.length = 0;
         wave = 1;
+        stages[0] = 2;
         award('Bridge secured', { x: 0, z: -6 });
         rally = ctx.time + 22;
         for (const s of friends)
@@ -698,11 +873,25 @@ export default defineGame({
             reinforcements(s);
           }
         wave = 2;
-        enemies.push(unit(-1, 'boss', 0, -21, 340 * friends.length + 55));
-      } else if (wave === 2 && !enemies.some(living)) result = 'The Greenlands are free!';
+        if (!adventure) enemies.push(unit(-1, 'boss', 0, -21, 340 * friends.length + 55));
+      } else if (wave === 2 && (adventure ? stages[4] === 2 : !enemies.some(living)))
+        result = 'The Greenlands are free!';
       const units = [...friends.flatMap((s) => [s.k, ...s.troops.filter(living)]), ...enemies.filter(living)];
       ctx.broadcast('state', {
         wave,
+        world: adventure
+          ? {
+              stages: [...stages],
+              freed,
+              secondStop,
+              hazards: hazardPositions(ctx.time),
+              wounded: friends.flatMap((s) =>
+                s.troops
+                  .filter((u) => !living(u))
+                  .map((u) => [u.id, u.slot, u.kind, rnd(u.x), rnd(u.z), rnd((u.recovery || 0) / 2)]),
+              ),
+            }
+          : null,
         rally: Math.max(0, Math.ceil(rally - ctx.time)),
         reload: Math.max(0, Math.ceil(nextLaunch - ctx.time)),
         crowns: friends.map((s) => [

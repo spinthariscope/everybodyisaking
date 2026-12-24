@@ -1,3 +1,4 @@
+import { caches, roadX, camps, prisoner, mill } from '../shared/adventure.js';
 import { blastRadius, slamRadius } from '../shared/enemies.js';
 import { THREE as T } from '/client/kit/three.js';
 import { chests, standards, radius } from '../shared/companies.js';
@@ -92,7 +93,7 @@ function pennant(m, x, y, z, c, size = 1, mark = 0) {
   }
 }
 
-export function scenery(stage, sparse = false) {
+export function scenery(stage, sparse = false, adventure = false) {
   // Only decorative details vary. Navigation, ground, bridge and troop models are identical.
   const { scene, sun } = stage,
     m = new Model();
@@ -104,6 +105,8 @@ export function scenery(stage, sparse = false) {
   let seed = 8971;
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const pick = (list) => list[Math.floor(rand() * list.length)];
+  const shift = adventure ? 94 : 0;
+  const regions = [];
   // Triangulated rolling pasture with a worn road and exposed riverbanks.
   const bank = (x, z) => [x, ground(x, z), z];
   function tri(a, b, c, color) {
@@ -111,18 +114,32 @@ export function scenery(stage, sparse = false) {
     tint.set(color);
     for (let j = 0; j < 3; j++) m.rgb.push(tint.r, tint.g, tint.b);
   }
-  for (let iz = -40; iz < 36; iz++) {
+  // Build the extended pasture in strips so distant terrain can be culled.
+  for (let iz = -40 - shift; iz < 36; iz++) {
     if (iz >= -span && iz < span) continue;
     for (let ix = -40; ix < 40; ix++) {
       const grass = pick([0x91c951, 0x95cd56, 0x96cb54, 0x97ce57, 0x90c750]);
-      const road = Math.abs(ix + 0.5) < (Math.abs(iz) < 9 ? 2.55 : 3.25) + rand() * 0.55;
-      const col = road ? pick([0xeac078, 0xefc880, 0xe9bc76]) : grass;
+      const road =
+        Math.abs(Math.abs(ix + 0.5) - (adventure ? roadX(iz + 0.5) : 0)) <
+        (Math.abs(iz) < 9 ? 2.55 : 3.25) + rand() * 0.55;
+      const regionGrass =
+        iz < -71 ? (iz < -99 ? 0x83ad71 : 0xa5be56) : iz < -28 ? (ix < 0 ? 0x54985b : 0xced05f) : grass;
+      const col = road
+        ? pick([0xeac078, 0xefc880, 0xe9bc76])
+        : iz < -28 && rand() < 0.88
+          ? regionGrass
+          : grass;
       const a = bank(ix, iz),
         b = bank(ix + 1, iz),
         c = bank(ix, iz + 1),
         d = bank(ix + 1, iz + 1);
       tri(a, c, b, col);
       tri(c, d, b, col);
+    }
+    if (adventure && iz < -21 && (iz + 134) % 16 === 15) {
+      regions.push({ mesh: m.build(scene), z: iz - 7 });
+      m.pos.length = 0;
+      m.rgb.length = 0;
     }
   }
   for (const s of [-1, 1]) {
@@ -187,7 +204,7 @@ export function scenery(stage, sparse = false) {
     }
   for (let i = 0; i < 36; i++) {
     const x = rand() * 115 - 57,
-      z = -38 - rand() * 24,
+      z = -38 - shift - rand() * 24,
       h = 10 + rand() * 25;
     m.add('cone', pick([0x6f9fba, 0x87a4bb, 0x7899ac]), x, h * 0.5 - 3, z, 22, h, 21);
     m.add('cone', 0xfff9f3, x, h * 0.855 - 2.9, z, 6.48, h * 0.3, 6.4);
@@ -226,7 +243,7 @@ export function scenery(stage, sparse = false) {
   for (const s of [-1, 1]) {
     for (let i = 0; i < (sparse ? 18 : 65); i++) {
       const z = rand() * 65 - 34;
-      if (Math.abs(z) > 6) tree(s * (16 + rand() * 16), z, 0.75 + rand() * 1.35);
+      if (Math.abs(z) > 6) tree(s * ((adventure && z < 0 ? 32 : 16) + rand() * 16), z, 0.75 + rand() * 1.35);
     }
     for (const [x, z] of [
       [11, 13],
@@ -283,6 +300,7 @@ export function scenery(stage, sparse = false) {
   // Keep, gatehouse, pennants and two tiled-roof cottages.
   const stone = 0xd6cec0,
     roof = 0x346092;
+  const keepStart = m.pos.length;
   m.box(stone, 0, 5, -31, 24, 6, 4);
   m.box(dark, 0, 4, -28.94, 3.8, 5, 0.3);
   m.add('drum', dark, 0, 6.5, -28.94, 3.8, 0.33, 3.8, 0, Math.PI / 2);
@@ -302,15 +320,21 @@ export function scenery(stage, sparse = false) {
     m.box(dark, x, h - 0.25, z + 1.93, 0.49, 1.36, 0.23);
     pennant(m, x, h + 6.32, z, 0xe33356, 0.9);
   }
-  for (const x of [-12, 12]) {
-    m.box(cream, x, 3.1, -23, 5, 4, 4);
-    m.add('cone', 0xcc5740, x, 6, -23, 7.5, 3.7, 7.5);
-    m.box(oak, x, 2.9, -20.96, 1.45, 3, 0.14);
-    for (const dx of [-1.65, 1.65]) m.box(dark, x + dx, 3.2, -20.92, 0.87, 1, 0.16);
-  }
-  const millY = ground(-10, -13);
-  m.add('cap', cream, -10, millY + 3, -13, 4, 6.7, 4);
-  m.add('cone', 0xb64939, -10, millY + 7.6, -13, 4.4, 3.7, 4.4);
+  if (adventure) for (let i = keepStart + 2; i < m.pos.length; i += 3) m.pos[i] -= shift;
+  if (!adventure)
+    for (const x of [-12, 12]) {
+      m.box(cream, x, 3.1, -23, 5, 4, 4);
+      m.add('cone', 0xcc5740, x, 6, -23, 7.5, 3.7, 7.5);
+      m.box(oak, x, 2.9, -20.96, 1.45, 3, 0.14);
+      for (const dx of [-1.65, 1.65]) m.box(dark, x + dx, 3.2, -20.92, 0.87, 1, 0.16);
+    }
+  const mx = adventure ? mill.x : -10,
+    mz = adventure ? mill.z - 2.06 : -13;
+  const millY = ground(mx, mz);
+  const millBody = new Model();
+  millBody.add('cap', cream, mx, millY + 3, mz, 4, 6.7, 4);
+  millBody.add('cone', 0xb64939, mx, millY + 7.6, mz, 4.4, 3.7, 4.4);
+  const tower = millBody.build(scene);
   const blades = new Model();
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
@@ -320,7 +344,99 @@ export function scenery(stage, sparse = false) {
       blades.box(oak, -Math.sin(a) * j, Math.cos(a) * j, 0.14, 0.8, 0.08, 0.09, a);
   }
   blades.add('drum', oak, 0, 0, 0.2, 0.63, 0.5, 0.63, 0, Math.PI / 2);
-  const rotor = blades.build(scene, -10, millY + 5, -10.94);
+  const rotor = blades.build(scene, mx, millY + (adventure ? 3.3 : 5), mz + 2.06);
+  const landmarks = [];
+  function landmark(model, x, z, width = 2) {
+    landmarks.push({ mesh: model.build(scene, x, ground(x, z), z), x, z, width });
+  }
+  if (adventure) {
+    // Leave both roads clear. Nearby trees fade out of the chase camera's sight line.
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < (sparse ? 32 : 68); i++) {
+        const z = -25 - rand() * 92;
+        tree(s * (32 + rand() * 6), z, 0.85 + rand() * 1.5);
+      }
+      for (let i = 0; i < 15; i++) {
+        const z = -27 - i * 5.8;
+        const x = s * (roadX(z) + 6 + rand() * 3);
+        if (z < -32 && z > -65 && s > 0) continue;
+        const pine = new Model(),
+          size = 0.75 + rand() * 0.65;
+        pine.box(oak, 0, 0.85, 0, 0.48, 2, 0.48);
+        for (let j = 0; j < 3; j++)
+          pine.add(
+            'cone',
+            [0x175647, 0x22765b, 0x4fa766][j],
+            0,
+            (2 + j) * size,
+            0,
+            (3.2 - j * 0.45) * size,
+            2.8 * size,
+            (3.2 - j * 0.45) * size,
+          );
+        landmark(pine, x, z, 2.2);
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const rock = new Model(),
+        size = 2 + rand() * 4;
+      rock.add('rock', 0x77868a, 0, 0.7, 0, size, 3 + size * 0.6, size);
+      rock.add('rock', 0x568948, 0, 1.6 + size * 0.31, 0, size * 0.85, 1.5, size * 0.8);
+      landmark(rock, rand() * 7 - 3.5, -34 - i * 2.5, 3);
+    }
+    for (const [x, z] of [
+      [10, -38],
+      [25, -35],
+      [11, -52],
+      [27, -49],
+      [15, -61],
+      [6, -31],
+    ]) {
+      const house = new Model();
+      house.box(cream, 0, 1.7, 0, 4.4, 3.7, 3.8);
+      house.add('cone', 0xb74436, 0, 4.35, 0, 6.8, 3.2, 6.5);
+      house.box(oak, 0, 0.94, 1.93, 1.1, 2, 0.14);
+      house.box(stone, 1.25, 4, -0.5, 0.65, 2.7, 0.65);
+      for (const d of [-1, 1]) {
+        house.box(oak, d * 2.1, 1.8, 1.92, 0.24, 3.7, 0.13);
+        house.box(0x40658a, d * 1.26, 2.1, 1.95, 0.73, 1, 0.14);
+        house.box(gold, d * 1.26, 2.1, 2.04, 0.1, 1, 0.08);
+      }
+      landmark(house, x, z, 3.5);
+    }
+    for (const z of [-80, -86, -92, -105, -113])
+      for (const d of [-1, 1]) {
+        const tent = new Model();
+        if (z > -100) {
+          tent.add('cone', 0xa43342, 0, 1.4, 0, 5, 3.2, 5);
+          tent.add('cone', dark, 0, 0.8, 1.5, 1.8, 2.2, 1.8);
+        } else tent.add('drum', stone, 0, 1.4, 0, 1.4, 3.4, 1.4);
+        pennant(tent, 0, 2.8, 0, 0x842449, 1.35, 0);
+        landmark(tent, d * (z > -100 ? 8 : 5), z, 2.4);
+      }
+    for (const camp of camps) {
+      const fire = new Model();
+      for (let j = 0; j < 9; j++)
+        fire.add('rock', 0x685549, Math.cos(j * 0.7), 0.21, Math.sin(j * 0.7), 0.64, 0.55, 0.62);
+      for (let j = -1; j <= 1; j++)
+        fire.add('cone', 0xfa5d1e, j * 0.36, 0.87, 0, 0.89, 1.78, 0.96, -j * 0.26);
+      fire.add('cone', gold, 0, 0.74, 0.32, 0.88, 1.5, 0.89);
+      fire.box(oak, 1.55, 1.22, 0, 0.16, 2.6, 0.18);
+      fire.box(0x216348, 1.55, 2.38, 0, 1.26, 1.26, 0.19);
+      for (const a of [0, Math.PI / 2]) fire.box(cream, 1.55, 2.38, 0.14, 0.85, 0.22, 0.09, a);
+      landmark(fire, camp.x, camp.z, 0);
+    }
+    const sign = new Model();
+    sign.box(oak, 0, 1.55, 0, 0.21, 3.2, 0.2);
+    for (const d of [-1, 1]) {
+      const y = 2.3 - d * 0.39,
+        c = d < 0 ? 0x227754 : 0xc35532;
+      sign.box(c, 0, y, 0, 2.6, 0.66, 0.24);
+      sign.add('cone', c, 1.45 * d, y, 0, 0.99, 0.86, 0.45, (-d * Math.PI) / 2);
+      sign.box(cream, 0, y, 0.14, 1.36, 0.12, 0.07);
+    }
+    landmark(sign, 0, -23, 1.2);
+  }
   const { x, z } = catapult,
     y = height(x, z);
   m.box(oak, x, y + 0.47, z, 2.15, 0.42, 3.1);
@@ -359,8 +475,14 @@ export function scenery(stage, sparse = false) {
   }
   landscape.geometry.deleteAttribute('normal');
   landscape.material = new T.MeshBasicMaterial({ vertexColors: true });
-  return (time, launch) => {
-    rotor.rotation.z = time * 0.42;
+  return (time, launch, self, state) => {
+    if (adventure) {
+      const hidden = (x, z, w) => w && Math.abs(x - self.x) < w && z > self.z + 0.2 && z < self.z + 14;
+      for (const l of landmarks) l.mesh.visible = Math.abs(l.z - self.z) < 56 && !hidden(l.x, l.z, l.width);
+      for (const r of regions) r.mesh.visible = r.z > self.z - 88 && r.z < self.z + 24;
+      tower.visible = rotor.visible = !hidden(mx, mz, 2.7);
+    }
+    rotor.rotation.z = state.world?.hazards.angle ?? time * 0.42;
     lever.rotation.x = 0.49 - 1.65 * launch;
   };
 }
@@ -747,6 +869,7 @@ function bombModel(m, x, y, z) {
 }
 
 export function battlefield(scene) {
+  const allChests = [...chests, ...caches];
   const objects = new Map();
   function get(id, create) {
     if (!objects.has(id)) objects.set(id, create());
@@ -810,11 +933,53 @@ export function battlefield(scene) {
     const flag = own[5];
     activeRing(flag.planted && !flag.flying ? flag : null, radius[own[2]]);
     previewRing(aim, radius[1]);
-    for (const [i, { x, z }] of chests.entries()) {
+    for (const [i, { x, z }] of (state.world ? allChests : chests).entries()) {
       if (state.opened[i]) continue;
       const chest = get('chest' + i, makeChest);
       chest.position.set(x, height(x, z), z);
       chest.rotation.y = x < 0 ? 0.3 : -0.3;
+    }
+    if (state.world) {
+      const { wounded, freed, hazards } = state.world;
+      for (const [id, slot, , x, z, progress] of wounded) {
+        const helm = get('wound' + id, () => {
+          const m = new Model();
+          m.add('rock', 0xa8b5c9, 0, 0.34, 0, 0.97, 0.94, 0.95);
+          m.add('drum', kingdoms[slot][1], 0, 0.24, 0, 1.05, 0.22, 1.05);
+          m.box(0x9b2036, 0, 1.52, 0, 0.98, 0.98, 0.12);
+          for (const a of [0, Math.PI / 2]) m.box(cream, 0, 1.52, 0.12, 0.7, 0.23, 0.07, a);
+          return m.build(scene);
+        });
+        helm.position.set(x, height(x, z) + 0.08 * Math.sin(now * 4), z);
+        helm.scale.setScalar(1 + progress * 0.6);
+      }
+      if (!freed) {
+        const cage = get('prisoner', () => {
+          const m = new Model();
+          for (const side of [-1, 1]) {
+            m.box(oak, 0, 1.2 + side * 1.1, 0, 2.3, 0.24, 2.3);
+            for (let j = -1; j <= 1; j++) m.box(dark, j * 0.83, 1.2, side * 0.88, 0.12, 2.16, 0.13);
+            m.add('cone', side < 0 ? 0xfe3451 : 0x15ceb4, side * 0.42, 1.68, 0, 0.68, 1, 0.68, -side * 0.7);
+          }
+          m.add('drum', 0xffbf88, 0, 1.2, 0, 0.85, 0.82, 0.85);
+          m.box(0x933990, 0, 0.65, 0, 0.93, 0.7, 0.78);
+          m.add('gem', gold, 0, 3, 0, 0.57, 0.95, 0.57);
+          return m.build(scene);
+        });
+        cage.position.set(prisoner.x, ground(prisoner.x, prisoner.z), prisoner.z);
+      }
+      const log = get('log', () => {
+        const m = new Model();
+        m.add('drum', oak, 0, 0, 0, 1.38, 7, 1.38, Math.PI / 2);
+        for (const d of [-1, 1]) {
+          m.add('drum', 0xe9ab52, 3.5 * d, 0, 0, 1.26, 0.1, 1.26, Math.PI / 2);
+          m.add('drum', dark, 2.7 * d, 0, 0, 1.43, 0.22, 1.43, Math.PI / 2);
+        }
+        m.box(0x6e361b, 0, 0.68, 0, 6, 0.1, 0.16);
+        return m.build(scene);
+      });
+      log.position.set(-18, height(-18, hazards.log) + 0.66, hazards.log);
+      log.rotation.x = hazards.log / 0.66;
     }
     const cart = get('merchant', makeMerchant);
     const { x: cx, z: cz } = state.merchant;
