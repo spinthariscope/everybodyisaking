@@ -140,7 +140,7 @@ export default defineClientGame({
         seen.add(id);
         let f = units.get(id);
         if (!f) {
-          f = figure(scene, slot, kind);
+          f = figure(scene, slot, kind, kind === 'baron' && z < -150);
           f.x = x;
           f.z = z;
           f.air = 0;

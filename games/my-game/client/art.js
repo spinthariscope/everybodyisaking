@@ -1,4 +1,4 @@
-import { caches, roadX, camps, prisoner, mill } from '../shared/adventure.js';
+import { forts, captureRadius, caches, roadX, camps, prisoner, mill } from '../shared/adventure.js';
 import { blastRadius, slamRadius } from '../shared/enemies.js';
 import { THREE as T } from '/client/kit/three.js';
 import { chests, standards, radius } from '../shared/companies.js';
@@ -105,7 +105,7 @@ export function scenery(stage, sparse = false, adventure = false) {
   let seed = 8971;
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const pick = (list) => list[Math.floor(rand() * list.length)];
-  const shift = adventure ? 94 : 0;
+  const shift = adventure ? 286 : 0;
   const regions = [];
   // Triangulated rolling pasture with a worn road and exposed riverbanks.
   const bank = (x, z) => [x, ground(x, z), z];
@@ -123,10 +123,24 @@ export function scenery(stage, sparse = false, adventure = false) {
         Math.abs(Math.abs(ix + 0.5) - (adventure ? roadX(iz + 0.5) : 0)) <
         (Math.abs(iz) < 9 ? 2.55 : 3.25) + rand() * 0.55;
       const regionGrass =
-        iz < -71 ? (iz < -99 ? 0x83ad71 : 0xa5be56) : iz < -28 ? (ix < 0 ? 0x54985b : 0xced05f) : grass;
+        iz < -217
+          ? pick([0x756b89, 0x706480, 0x776887])
+          : iz < -110
+            ? ix < 0
+              ? pick([0x3e947e, 0x4b998e])
+              : pick([0xe1ae42, 0xefbe54])
+            : iz < -71
+              ? iz < -99
+                ? 0x83ad71
+                : 0xa5be56
+              : iz < -28
+                ? ix < 0
+                  ? 0x54985b
+                  : 0xced05f
+                : grass;
       const col = road
         ? pick([0xeac078, 0xefc880, 0xe9bc76])
-        : iz < -28 && rand() < 0.88
+        : iz < -28 && (iz < -110 || rand() < 0.88)
           ? regionGrass
           : grass;
       const a = bank(ix, iz),
@@ -136,7 +150,7 @@ export function scenery(stage, sparse = false, adventure = false) {
       tri(a, c, b, col);
       tri(c, d, b, col);
     }
-    if (adventure && iz < -21 && (iz + 134) % 16 === 15) {
+    if (adventure && iz < -21 && (iz + 326) % 16 === 15) {
       regions.push({ mesh: m.build(scene), z: iz - 7 });
       m.pos.length = 0;
       m.rgb.length = 0;
@@ -353,7 +367,7 @@ export function scenery(stage, sparse = false, adventure = false) {
     // Leave both roads clear. Nearby trees fade out of the chase camera's sight line.
     for (const s of [-1, 1]) {
       for (let i = 0; i < (sparse ? 32 : 68); i++) {
-        const z = -25 - rand() * 92;
+        const z = -25 - rand() * 282;
         tree(s * (32 + rand() * 6), z, 0.85 + rand() * 1.5);
       }
       for (let i = 0; i < 15; i++) {
@@ -404,16 +418,64 @@ export function scenery(stage, sparse = false, adventure = false) {
       }
       landmark(house, x, z, 3.5);
     }
-    for (const z of [-80, -86, -92, -105, -113])
+    for (const z of [-80, -86, -92, -197, -207, -215, -252, -265, -295, -304])
       for (const d of [-1, 1]) {
         const tent = new Model();
-        if (z > -100) {
+        if (z > -220) {
           tent.add('cone', 0xa43342, 0, 1.4, 0, 5, 3.2, 5);
           tent.add('cone', dark, 0, 0.8, 1.5, 1.8, 2.2, 1.8);
         } else tent.add('drum', stone, 0, 1.4, 0, 1.4, 3.4, 1.4);
         pennant(tent, 0, 2.8, 0, 0x842449, 1.35, 0);
-        landmark(tent, d * (z > -100 ? 8 : 5), z, 2.4);
+        landmark(tent, d * (z > -220 ? 8 : 5), z, 2.4);
       }
+    // Oversized mushrooms and stacked cheese wheels mark the two Wildlands roads.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 22; i++) {
+        const z = -112 - i * 3.9,
+          x = side * (i % 2 ? 26 + rand() * 3 : Math.max(2, roadX(z) - 7 - rand() * 4));
+        if (forts.some((f) => Math.hypot(x - f.x, z - f.z) < 6)) continue;
+        const m = new Model(),
+          r = 0.7 + rand() * 1.2;
+        if (side < 0) {
+          m.add('drum', cream, 0, 1.1 * r, 0, 0.82 * r, 2.3 * r, 0.82 * r);
+          m.add('cone', i % 3 ? 0xde4143 : 0x9556c9, 0, 2.45 * r, 0, 3.6 * r, 1.65 * r, 3.6 * r);
+          for (let j = 0; j < 6; j++)
+            m.add(
+              'rock',
+              cream,
+              Math.sin(j * 1.05) * r,
+              2.4 * r,
+              Math.cos(j * 1.05) * r,
+              0.46 * r,
+              0.36 * r,
+              0.46 * r,
+            );
+        } else {
+          for (let j = 0; j <= i % 3; j++) {
+            m.add('drum', 0xf6ae27, 0, (j + 0.5) * r, 0, 3 * r, r, 3 * r);
+            m.add('drum', 0xffe064, 0, (j + 0.51) * r, 0, 3.04 * r, 0.72 * r, 3.04 * r);
+            for (const a of [-0.5, 0.3])
+              m.add('gem', 0xbf7625, a * r, (j + 0.5) * r, 1.43 * r, 0.38 * r, 0.4 * r, 0.28 * r);
+          }
+        }
+        landmark(m, x, z, 2.7);
+      }
+      for (let j = 0; j < 16; j++) {
+        const m = new Model(),
+          h = 3 + rand() * 5;
+        m.add('rock', 0x483d5a, 0, 0.5, 0, 4, h, 4);
+        m.add('cone', 0xc16080, 0.4, h * 0.37, 0, 1.4, 2, 1.4);
+        landmark(m, side * (13 + rand() * 16), -222 - j * 5.3, 3);
+      }
+      for (const z of [-207, -263]) {
+        const m = new Model();
+        m.add('drum', z === -207 ? 0xc58f54 : 0x403751, 0, 3, 0, 5, 6, 5);
+        for (let j = 0; j < 8; j++)
+          m.box(0x968498, Math.sin(j * 0.785) * 2, 6.4, Math.cos(j * 0.785) * 2, 1, 1.2, 1);
+        pennant(m, 0, 6, 0, 0xba2042, 1.7);
+        landmark(m, side * 6, z, 3);
+      }
+    }
     for (const camp of camps) {
       const fire = new Model();
       for (let j = 0; j < 9; j++)
@@ -498,7 +560,7 @@ function crown(m, y) {
   }
 }
 
-export function figure(scene, slot, kind) {
+export function figure(scene, slot, kind, duke = false) {
   const king = kind === 'king',
     boss = kind === 'boss',
     wizard = kind === 'wizard',
@@ -507,7 +569,8 @@ export function figure(scene, slot, kind) {
     cheese = kind === 'cheese',
     enemy = slot < 0;
   const c = enemy
-      ? ({ archer: 0x15816c, bomber: 0xf66821, shield: 0x4565a4, baron: 0x911043 }[kind] ?? 0x9f1d42)
+      ? ({ archer: 0x15816c, bomber: 0xf66821, shield: 0x4565a4, baron: duke ? 0x4e2d86 : 0x911043 }[kind] ??
+        0x9f1d42)
       : kingdoms[slot][1],
     armor = enemy ? 0x313047 : 0xb7cbd7;
   const root = group(scene),
@@ -641,10 +704,17 @@ export function figure(scene, slot, kind) {
     if (kind === 'baron') {
       m.add('drum', gold, 0, 1.64, 0, 1.09, 0.16, 1.09);
       for (const d of [-1, 1]) {
-        m.add('cone', cream, d * 0.57, 1.81, 0, 0.37, 1.2, 0.37, -d * 0.88);
+        if (!duke) m.add('cone', cream, d * 0.57, 1.81, 0, 0.37, 1.2, 0.37, -d * 0.88);
         m.add('rock', gold, d * 0.53, 0.92, 0, 0.58, 0.51, 0.72);
         m.add('rock', 0xe8662b, d * 0.21, 1.06, -0.55, 0.61, 0.26, 0.19, d * 0.32);
       }
+    }
+    if (duke) {
+      // The Duke wears his namesake dumpling as a hat.
+      m.add('drum', gold, 0, 1.8, 0, 1.87, 0.15, 1.87);
+      m.add('rock', cream, 0, 2.13, 0, 1.64, 0.89, 1.5);
+      for (let i = -2; i <= 2; i++)
+        m.add('rock', 0xf4d298, i * 0.19, 2.45 - 0.022 * i * i, 0, 0.28, 0.37, 0.35, -i * 0.21);
     }
     if (boss) for (const s of [-1, 1]) m.add('cone', gold, 0.53 * s, 1.61, 0, 0.33, 0.8, 0.35, -s * 0.62);
   }
@@ -941,6 +1011,34 @@ export function battlefield(scene) {
     }
     if (state.world) {
       const { wounded, freed, hazards } = state.world;
+      for (const [i, f] of forts.entries()) {
+        const [owner, progress] = state.world.posts[i];
+        const color = owner >= 0 ? kingdoms[owner][1] : 0xffbd36;
+        const marker = get('fort' + i + ':' + owner, () => {
+          const m = new Model();
+          for (let j = 0; j < 32; j++) {
+            const x = Math.sin((j * Math.PI) / 16) * captureRadius,
+              z = Math.cos((j * Math.PI) / 16) * captureRadius;
+            m.add('gem', color, x, ground(x + f.x, z + f.z) - ground(f.x, f.z) + 0.19, z, 0.6, 0.36, 0.6);
+          }
+          const wall = i % 2 ? 0x83444b : 0x3d6e74;
+          m.box(wall, 0, 1.45, -3.45, 3.4, 3, 2.1);
+          m.box(oak, 0, 1, -2.32, 1.3, 2, 0.15);
+          m.add('cone', color, 0, 3.8, -3.45, 5, 2, 3.5);
+          pennant(m, 0, 4.45, -3.45, color, 1.4, owner < 0 ? 1 : 0);
+          for (const side of [-1, 1]) m.box(cream, side * 1.15, 2, -2.33, 0.52, 0.72, 0.1);
+          return m.build(scene);
+        });
+        marker.position.set(f.x, ground(f.x, f.z), f.z);
+        if (progress > 0 && owner < 0) {
+          const beacon = get('raising' + i, () => {
+            const m = new Model();
+            m.add('gem', gold, 0, 0, 0, 0.84, 1, 0.84);
+            return m.build(scene);
+          });
+          beacon.position.set(f.x, ground(f.x, f.z) + 1 + progress * 4, f.z);
+        }
+      }
       for (const [id, slot, , x, z, progress] of wounded) {
         const helm = get('wound' + id, () => {
           const m = new Model();

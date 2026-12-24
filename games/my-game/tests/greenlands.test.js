@@ -1,3 +1,4 @@
+import { forts } from '../shared/adventure.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import game from '../server.js';
@@ -119,11 +120,14 @@ for (const journey of ['skirmish', 'adventure'])
         const st = state.world?.stages;
         if (st?.[1] === 1 && st[2] === 1) split = true;
         if (st?.[3]) assert.ok(st[1] === 2 || st[2] === 2);
-        if (st?.[4]) assert.equal(st[3], 2);
+        if (st?.[4] || st?.[5]) assert.equal(st[3], 2);
+        if (st?.[6]) assert.ok(st[4] === 2 || st[5] === 2);
+        if (st?.[7]) assert.equal(st[6], 2);
+        if (st?.[8]) assert.equal(st[7], 2);
       }
       if (journey === 'adventure') {
         assert.equal(split, n > 1);
-        assert.deepEqual(ctx.state.world.stages, [2, 2, n === 1 ? 0 : 2, 2, 2]);
+        assert.deepEqual(ctx.state.world.stages, [2, 2, n === 1 ? 0 : 2, 2, 2, n === 1 ? 0 : 2, 2, 2, 2]);
         assert.ok(ctx.state.world.secondStop);
       }
       assert.deepEqual([...phases], [0, 1, 2]);
@@ -460,7 +464,7 @@ for (const method of ['camp', 'guard', 'ally'])
     assert.equal(recovered[7], Math.ceil(recovered[8] * (method === 'camp' ? 1 : 0.6)));
   });
 
-test('one explorer finds gold and frees a Jester for both armies exactly once', () => {
+test('gold is shared while the rescued Jester joins only the finder once', () => {
   const { ctx, king, send, tick, advance } = automatedParty(2);
   for (let i = 0; i < 900 && ctx.state.world.stages[2] !== 2; i++) advance();
   assert.equal(ctx.state.world.stages[2], 2);
@@ -493,6 +497,65 @@ test('one explorer finds gold and frees a Jester for both armies exactly once', 
   visit(26, -55);
   assert.deepEqual(
     count(),
-    before.map((n) => n + 1),
+    before.map((n, i) => n + i),
   );
 });
+
+function detour(party, index) {
+  const { ctx, tick, advance, king, send } = party;
+  const f = forts[index],
+    i = index % 2;
+  const stage = [2, 2, 5, 5, 6, 6][index];
+  for (let n = 0; n < 2400 && ctx.state.world.stages[stage] !== 2; n++) advance();
+  assert.equal(ctx.state.world.stages[stage], 2);
+  for (const j of [0, 1]) {
+    send(j, 'recall');
+    send(j, 'input', { x: 0, z: 0 });
+  }
+  for (let n = 0; n < 240; n++) {
+    const dx = f.x - king(i)[3],
+      dz = f.z - king(i)[4],
+      d = Math.hypot(dx, dz);
+    if (d < 1) break;
+    send(i, 'input', { x: dx / d, z: dz / d });
+    tick();
+  }
+  send(i, 'input', { x: 0, z: 0 });
+  tick(8);
+}
+for (const [j, f] of forts.entries())
+  test('plant and defend ' + f.name + ' for the whole party', () => {
+    const party = automatedParty(2);
+    const { tick, send, advance, ctx } = party;
+    detour(party, j);
+    const i = j % 2;
+    send(i, 'throw', { x: f.x, z: f.z });
+    assert.deepEqual(tick(25).world.posts[j], [-1, 0]);
+    send(i, 'recall');
+    send(i, 'plant');
+    assert.ok(tick(8).world.posts[j][1] > 0);
+    send(i, 'recall');
+    assert.equal(tick().world.posts[j][1], 0);
+    const gold = ctx.state.crowns.map((c) => c[6]);
+    send(i, 'plant');
+    assert.deepEqual(tick(200).world.posts[j], [i, 1]);
+    assert.deepEqual(
+      tick(120).crowns.map((c) => c[6]),
+      gold.map((n) => n + 10),
+    );
+    send(i, 'recall');
+    if (f.target) {
+      let seen = false;
+      for (let n = 0; n < 1000 && !ctx.result; n++) {
+        const s = advance();
+        if (s.world.stages[f.target] === 2) break;
+        if (s.world.stages[f.target] !== 1) continue;
+        const kinds = s.units.filter((u) => u[1] === -1).map((u) => u[2]);
+        if (!kinds.length) continue;
+        seen = true;
+        if (f.cut === 'escort') assert.deepEqual(kinds, ['boss']);
+        else assert.ok(!kinds.includes(f.cut));
+      }
+      assert.ok(seen);
+    }
+  });

@@ -1,5 +1,11 @@
 import {
   adventureBounds,
+  forts,
+  captureRadius,
+  captureSeconds,
+  available,
+  campOpen,
+  wildOpen,
   skirmishBounds,
   caches,
   sites,
@@ -87,7 +93,10 @@ export default defineGame({
     const bounds = adventure ? adventureBounds : skirmishBounds;
     const treasures = adventure ? [...chests, ...caches] : chests;
     // 0 dormant, 1 engaged, 2 cleared. Each branch owns its own group.
-    const stages = [1, 0, 0, 0, 0];
+    const stages = sites.map((_, i) => (i === 0 ? 1 : 0));
+    const posts = forts.map(() => ({ owner: -1, progress: 0, guarded: false }));
+    const taken = (i) => posts[i].owner >= 0;
+    const recoveryTime = () => (taken(2) ? 1 : 2);
     let freed = false,
       secondStop = false;
     const shots = [];
@@ -190,6 +199,10 @@ export default defineGame({
         [0, 4.2],
         [-1.65, 4.7],
         [1.65, 4.7],
+        [-3.3, 4],
+        [3.3, 4],
+        [-2.3, 6],
+        [2.3, 6],
       ][s.troops.length];
       const u = unit(s.k.slot, kind, s.k.x + dx, s.k.z + dz, classes[kind].hp);
       Object.assign(u, { dx, dz });
@@ -213,9 +226,7 @@ export default defineGame({
         'king',
         [-2.05, 2.05, -6.3, 6.3][slot],
         adventure && stages[0] === 2
-          ? passOpen(stages)
-            ? -73
-            : -20
+          ? camps.filter((_, i) => campOpen(stages, i)).at(-1).z
           : wave === 2
             ? -9
             : 18 + (slot > 1 ? 3 : 0),
@@ -238,7 +249,7 @@ export default defineGame({
       squads.set(p.id, s);
       for (const kind of ['knight', 'wizard', 'jester', 'chef', showcase ? 'cheese' : 'knight'])
         recruit(s, kind);
-      if (freed) recruit(s, 'jester');
+
       const count = [...squads.values()].filter((s) => s.active).length;
       if (count > peak && wave === 0) {
         const line = formation(mode, peak > 0).map((kind) =>
@@ -328,6 +339,7 @@ export default defineGame({
 
     function damage(from, to, n, push = 0) {
       if (!living(to) || to.safe > ctx.time || to.y > 1) return;
+      if (taken(0) && from.slot >= 0 && ['king', 'jester', 'knight'].includes(from.kind)) n *= 1.2;
       if (blocksHit(to, from)) {
         n *= 0.4;
         effects.push(['block', rnd(to.x), rnd(to.z)]);
@@ -587,7 +599,7 @@ export default defineGame({
         ) || nearest(u, allies);
       if (!v || u.y > 0) return;
       if (adventure && u.site > 0) {
-        const home = sites[u.site];
+        const home = u.home ?? sites[u.site];
         if (distance(u, home) > 20 || distance(v, home) > 24) {
           if (distance(u, home) > 4) stepTo(u, home, 4, dt);
           return;
@@ -732,8 +744,11 @@ export default defineGame({
       stages[i] = 1;
       const line = second ? [...site.reserves] : [...site.army];
       const nearby = friends.filter((s) => distance(s.k, site) < 22).length;
-      if (i !== 4) for (let n = 1; n < nearby; n++) line.push('shield', 'bandit', 'archer');
-      for (const [j, kind] of line.entries()) {
+      if (i !== 8) for (let n = 1; n < nearby; n++) line.push('shield', 'bandit', 'archer');
+      if (i === 6) line.push('bomber', 'bomber');
+      if (i === 8 && !taken(5)) line.push('shield', 'archer', 'bandit');
+      const cut = forts.find((f, j) => f.target === i && taken(j))?.cut;
+      for (const [j, kind] of line.filter((kind) => kind !== cut).entries()) {
         const hp =
           kind === 'boss'
             ? 400 * friends.length + 100
@@ -754,10 +769,7 @@ export default defineGame({
     }
 
     function recover(s, friends, dt) {
-      const camp =
-        living(s.k) &&
-        !s.k.y &&
-        camps.find((c, i) => distance(s.k, c) < 4 && (i ? passOpen(stages) : stages[0] === 2));
+      const camp = living(s.k) && !s.k.y && camps.find((c, i) => distance(s.k, c) < 4 && campOpen(stages, i));
       for (const u of s.troops) {
         if (living(u)) continue;
         // A planted guard banner can tend another king's wounded too.
@@ -766,7 +778,7 @@ export default defineGame({
             living(a.k) && stance(a) === 2 && !a.banner.flight && distance(a.banner.spot, u) <= radius[2],
         );
         u.recovery = camp || field ? (u.recovery || 0) + dt : 0;
-        if (u.recovery < 2) continue;
+        if (u.recovery < recoveryTime()) continue;
         if (camp) {
           u.x = s.k.x + u.dx;
           u.z = s.k.z + u.dz;
@@ -780,16 +792,57 @@ export default defineGame({
       }
     }
 
+    function capturePosts(friends, dt) {
+      for (const [j, f] of forts.entries()) {
+        const post = posts[j];
+        if (taken(j) || stages[f.gate] !== 2) continue;
+        const holder = friends.find((s) => stance(s) === 2 && distance(s.banner.spot, f) <= captureRadius);
+        if (!holder) {
+          post.progress = 0;
+          continue;
+        }
+        if (!post.guarded) {
+          post.guarded = true;
+          for (const side of [-1, 1]) {
+            const foe = unit(-1, 'bandit', f.x + side * 3, f.z - 6, enemyTypes.bandit.hp);
+            foe.home = f;
+            foe.site = sites.length + j;
+            foe.alert = true;
+            enemies.push(foe);
+          }
+        }
+        if (enemies.some((e) => living(e) && distance(e, f) < captureRadius)) continue;
+        post.progress = Math.min(1, post.progress + dt / captureSeconds);
+        if (post.progress >= 1) {
+          post.owner = holder.k.slot;
+          award(f.name + ' taken', f);
+          // A split party can sabotage an active fight as well as a future one.
+          if (f.target)
+            for (const e of enemies)
+              if (
+                living(e) &&
+                e.site === f.target &&
+                (e.kind === f.cut || (f.cut === 'escort' && e.kind !== 'boss'))
+              ) {
+                e.hp = 0;
+                effects.push(['coin', rnd(e.x), rnd(e.z)]);
+              }
+        }
+      }
+    }
     function explore(friends, dt) {
       for (const s of friends) recover(s, friends, dt);
       if (!wave) return;
-      if (!freed && friends.some((s) => living(s.k) && distance(s.k, prisoner) < 2.6)) {
+      const finder = !freed && friends.find((s) => living(s.k) && distance(s.k, prisoner) < 2.6);
+      if (finder) {
         freed = true;
-        for (const s of squads.values()) recruit(s, 'jester');
+        recruit(finder, 'jester');
+        award('Jester rescued', prisoner);
         effects.push(['hire', prisoner.x, prisoner.z]);
       }
+      capturePosts(friends, dt);
       for (let i = 1; i < sites.length; i++) {
-        if (stages[i] === 2 || (i === 3 && !passOpen(stages)) || (i === 4 && stages[3] !== 2)) continue;
+        if (stages[i] === 2 || !available(stages, i)) continue;
         const site = sites[i];
         if (!stages[i]) {
           if (
@@ -811,8 +864,14 @@ export default defineGame({
             const sign = i === 1 ? -1 : 1;
             route.push({ x: sign * 18, z: -41 }, { x: sign * 18, z: -55 }, { x: -4, z: -73 });
           }
+          if ((i === 4 || i === 5) && !wildOpen(stages))
+            route.push({ x: site.x, z: -145 }, { x: -4, z: -190 });
+          if ([3, 6, 7].includes(i)) {
+            route.push({ x: -4, z: i === 3 ? -110 : i === 6 ? -228 : -279 });
+            for (const s of friends) if (living(s.k) && distance(s.k, site) < 24) s.k.hp = s.k.max;
+          }
           stages[i] = 2;
-          if (i !== 4) award(site.name + ' cleared', site);
+          if (i !== 8) award(site.name + ' cleared', site);
         }
       }
     }
@@ -874,7 +933,7 @@ export default defineGame({
           }
         wave = 2;
         if (!adventure) enemies.push(unit(-1, 'boss', 0, -21, 340 * friends.length + 55));
-      } else if (wave === 2 && (adventure ? stages[4] === 2 : !enemies.some(living)))
+      } else if (wave === 2 && (adventure ? stages[8] === 2 : !enemies.some(living)))
         result = 'The Greenlands are free!';
       const units = [...friends.flatMap((s) => [s.k, ...s.troops.filter(living)]), ...enemies.filter(living)];
       ctx.broadcast('state', {
@@ -882,13 +941,21 @@ export default defineGame({
         world: adventure
           ? {
               stages: [...stages],
+              posts: posts.map((p) => [p.owner, rnd(p.progress)]),
               freed,
               secondStop,
               hazards: hazardPositions(ctx.time),
               wounded: friends.flatMap((s) =>
                 s.troops
                   .filter((u) => !living(u))
-                  .map((u) => [u.id, u.slot, u.kind, rnd(u.x), rnd(u.z), rnd((u.recovery || 0) / 2)]),
+                  .map((u) => [
+                    u.id,
+                    u.slot,
+                    u.kind,
+                    rnd(u.x),
+                    rnd(u.z),
+                    rnd((u.recovery || 0) / recoveryTime()),
+                  ]),
               ),
             }
           : null,

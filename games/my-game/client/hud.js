@@ -1,5 +1,15 @@
 import { atlas, mapCss } from './atlas.js';
-import { sites, camps, passOpen, nextSite, prisoner } from '../shared/adventure.js';
+import {
+  sites,
+  forts,
+  captureRadius,
+  wildOpen,
+  campOpen,
+  camps,
+  passOpen,
+  nextSite,
+  prisoner,
+} from '../shared/adventure.js';
 import { enemyTypes, blastRadius } from '../shared/enemies.js';
 import { h } from '/client/kit/index.js';
 import { orders, kingdoms, distance, catapult, wet } from '../shared/field.js';
@@ -79,7 +89,8 @@ export function hud(api, changeView, decree, toggleQuality, command) {
     name = h('div.name'),
     hp = h('div'),
     roll = h('div.roll');
-  const title = h('div.title'),
+  const region = h('div.eyebrow', 'I   ◆   The Greenlands'),
+    title = h('div.title'),
     boss = h('div'),
     track = h('div.meter', boss);
   const mode = h('span', 'Tactical view');
@@ -152,7 +163,7 @@ export function hud(api, changeView, decree, toggleQuality, command) {
     company.open,
     company.book,
     h('div.plate.crest', shield, h('div', name, h('div.meter', hp), roll)),
-    h('div.plate.mission', h('div.eyebrow', 'I   ◆   The Greenlands'), title, track),
+    h('div.plate.mission', region, title, track),
     h(
       'button.view.interactive',
       {
@@ -297,6 +308,16 @@ export function hud(api, changeView, decree, toggleQuality, command) {
         const wounds = w.wounded.filter((a) => a[1] === slot);
         const close = w.wounded.filter((a) => Math.hypot(a[3] - k[3], a[4] - k[4]) < 6);
         const progress = Math.max(0, ...[...wounds, ...close].map((a) => a[5]));
+        put(
+          region,
+          k[4] < -220
+            ? 'III   ◆   Black Kingdom'
+            : k[4] < -106
+              ? 'II   ◆   Wildlands'
+              : 'I   ◆   The Greenlands',
+        );
+        const postIndex = forts.findIndex((f) => distance(pos, f) < 15 && w.stages[f.gate] === 2);
+        const post = forts[postIndex];
         const objective = nextSite(w.stages, k[3]);
         const here = sites.findIndex((site, i) => w.stages[i] === 1 && distance(pos, site) < 21);
         const goal = sites[here >= 0 ? here : objective];
@@ -304,7 +325,9 @@ export function hud(api, changeView, decree, toggleQuality, command) {
           const x = pt.x - pos.x,
             z = pt.z - pos.z;
           return (
-            ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round((Math.atan2(x, -z) * 4) / Math.PI + 8) % 8] +
+            ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][
+              Math.round((Math.atan2(x, -z) * 4) / Math.PI + 8) % 8
+            ] +
             ' ' +
             Math.round(distance(pos, pt)) +
             ' m'
@@ -317,7 +340,9 @@ export function hud(api, changeView, decree, toggleQuality, command) {
               ? goal.name
               : !passOpen(w.stages) && k[4] > -30
                 ? '← Woods   •   Village →'
-                : goal.name + ' ' + bearing(goal),
+                : w.stages[3] === 2 && !wildOpen(w.stages) && k[4] > -128 && k[4] < -95
+                  ? '← Marsh   •   Ridge →'
+                  : goal.name + ' ' + bearing(goal),
           );
         }
         if (wounds.length)
@@ -334,11 +359,28 @@ export function hud(api, changeView, decree, toggleQuality, command) {
           else if (
             state.wave === 2 &&
             !msg &&
-            camps.some((c, i) => distance(pos, c) < 4 && (!i || passOpen(w.stages)))
+            camps.some((c, i) => distance(pos, c) < 4 && campOpen(w.stages, i))
           )
             msg = 'Rest camp • wounded soldiers recover here';
           else if (state.wave === 2 && !msg && here < 0 && !passOpen(w.stages))
-            msg = 'Clear either route • both reward the whole party';
+            msg = 'Clear either route • G shows optional banner posts';
+          if (post && !down) {
+            const [owner, ratio] = w.posts[postIndex];
+            const benefit = post.target && w.stages[post.target] === 2 ? '10 gold each' : post.perk;
+            const inside = distance(pos, post) <= captureRadius;
+            if (owner < 0) {
+              const defending = state.crowns.some((c) => c[2] === 2 && distance(c[5], post) <= captureRadius);
+              const blocked = enemies.some((u) => Math.hypot(u[3] - post.x, u[4] - post.z) < captureRadius);
+              msg =
+                post.name +
+                ' • ' +
+                (defending
+                  ? (blocked ? 'Clear the circle • ' : 'Defend • ') + Math.floor(ratio * 100) + '%'
+                  : inside
+                    ? (b.planted ? 'R then Q' : 'Tap Q') + ' • ' + benefit
+                    : bearing(post) + ' • ' + benefit);
+            } else if (inside && !state.reward) msg = post.name + ' secured • ' + benefit + ' • R to recall';
+          } else if (!msg && state.wave === 2 && here < 0) msg = 'G • View optional banner posts';
         }
       }
       put(

@@ -8,8 +8,24 @@ In the lobby, choose **Adventure** for a continuous journey or **Skirmish** for 
 
 1. Cross Bandit Bridge and choose a decree. Each king can leave as soon as they choose.
 2. Take the left fork into **Whispering Woods** for an ambush and a rolling log, or turn right into **Windmill Village** for bomb throwers and spinning blades. The hazards can fling friends and enemies alike. Split up freely. Clearing either route unlocks the next fight. The other stays open for extra gold.
-3. Explore the edges for treasure. Approach the village cage to free a Jester for every army. Look for the merchant at the next camp after the first route clears.
-4. Defeat the guards and **Baron Bonk** beyond the second camp. Head north to the castle and topple the **Black Knight**. His defeat ends the adventure for everyone, even if a side fight is still active.
+3. Explore the edges for treasure. The Jester joins the king who opens the village cage. Everyone gets gold. Look for the merchant at the next camp after the first route clears.
+4. Defeat the guards and **Baron Bonk** beyond the second camp. In the Wildlands, clear **Mushroom Marsh** or **Cheese Ridge** and regroup at **Duke Dumpling**.
+5. After defeating the Duke, enter the Black Kingdom. Break through **Iron Gate** and fight the **Black Knight** at the castle. His defeat ends the adventure for everyone, even if a side fight is still active.
+
+### Optional banner posts
+
+Walk into a gold circle, recall with **R** and tap **Q**. Defend the planted banner for five seconds. Enemies inside pause the capture. Removing the last guard banner resets it. A charge throw does not claim a post. Once the flag changes color, recall your banner and move on. Allies can take different posts at the same time.
+
+| Post | Benefit for the whole party |
+| --- | --- |
+| A · Forge | Kings, Knights and Jesters deal 20% more melee damage. |
+| B · Range | Remove archers from both waves at Bonk’s Camp. |
+| C · Infirmary | Recover wounded troops in one second in the field or at camp. |
+| D · Powder Mill | Remove bomb throwers from Duke Dumpling’s fight. |
+| E · Barracks | Remove shield bearers from Iron Gate. |
+| F · Bell Tower | Remove the Black Knight’s escort. |
+
+Each post awards 10 gold per king once. Sabotage removes matching defenders even during a fight. After that encounter is cleared, the post still pays gold. Each region’s posts unlock after the previous boss, starting with the bridge.
 
 Press **G** or click the map to expand it. The ring marks your king. Numbers show the party, red dots show wounded soldiers, green crosses mark active camps and M follows the merchant. Nearby secrets appear when a king scouts them. The world keeps moving while the map is open.
 
@@ -94,11 +110,11 @@ Move the pointer over the field to preview a throw. The cyan pennant marks the l
 
 ## Shared rewards and the traveling merchant
 
-Every king earns 10 gold for the first enemy defeated and 10 more for clearing the bridge. Each treasure chest (six in Adventure, two in Skirmish) adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
+Every king earns 10 gold for the first enemy defeated and 10 more for clearing the bridge. Each treasure chest (eleven in Adventure, two in Skirmish) adds 10 gold per king when anyone walks close. Chests open once. Everyone has a separate purse for the match.
 
 Look for the red and cream cart on the left as you descend. Press **M** within five metres of it to trade. The merchant crosses the river after the bridge is clear. Everyone can also shop directly in the decree window before choosing a bonus. You can skip the shop and choose immediately.
 
-Each cleared branch and Bonk’s Camp also pay everyone 10 gold. Each king can hire one recruit and buy one feast. These limits reset when the cart arrives at the second camp. The cart always offers a Knight (10) and two randomly chosen classes from Wizard (15), Jester (15) and Chef (20). A rare Cheesemonger costs 20 when stocked. The feast (10) fully heals your surviving troops and king. Everyone sees the same goods and buying a recruit leaves it available for other players.
+Each cleared branch and Bonk’s Camp also pay everyone 10 gold. Each king can hire one recruit and buy one feast. These limits reset at the second camp and each later merchant stop. The cart always offers a Knight (10) and two randomly chosen classes from Wizard (15), Jester (15) and Chef (20). A rare Cheesemonger costs 20 when stocked. The feast (10) fully heals your surviving troops and king. Everyone sees the same goods and buying a recruit leaves it available for other players.
 
 ## Controls
 
@@ -160,6 +176,6 @@ For a mixed-device test, use one Mac and one Windows PC. Have one king plant a G
 
 ## What this test covers
 
-Adventure is a compact, hand-built map. Skirmish keeps the original short encounter. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, campaign saves and shared-screen play are outside this build.
+Adventure has three hand-built regions. The Duke uses the Baron’s hammer attack. Skirmish keeps the original short encounter. The camera tracks each king from the south and can rise to a tactical view. The physics model uses simple separation, launch arcs, knockback and slow swimming. Scenery is decorative. Friendly sword damage, ghost controls, free camera orbit, campaign saves and shared-screen play are outside this build.
 
 The next test is whether a child can identify their own troops after the two armies cross. If that works, try larger armies and measure frame time and snapshot size on the slowest device before building more regions. The current collision pass compares every pair of units. The link-hosted version also depends on one player's browser staying connected.
