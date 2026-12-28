@@ -1,0 +1,48 @@
+EVERYBODY IS A KING   /   WINDOWS x64   /   LAUNCHER KIT 1.0
+
+HOST: Publish your first game build
+1. Extract the entire kit somewhere writable. Keep the Tools folder alongside
+   Publish.cmd and KingLauncher.exe. Keep your existing Unreal project intact.
+2. Close Unreal Editor. Double-click Publish.cmd. Select your working
+   EverybodyIsAKing.uproject when the file picker opens. You can also drag
+   the .uproject onto Publish.cmd. The first build can take a while.
+3. Press Enter at the playtest prompt. Check that the packaged game runs,
+   then exit it (Alt+F4). This is a Windows Development playtest build.
+4. If you're ready for a PUBLIC release, type PUBLISH when prompted.
+   Pressing Enter instead leaves the release files on your PC only.
+   - With GitHub CLI installed and signed in, the tool uploads both files
+     to spinthariscope/everybodyisaking as a new latest release.
+   - Otherwise the script opens a GitHub release page and a folder.
+     Sign in with release access. Use the exact greenlands-... tag printed
+     by the tool, create it on main, attach BOTH files from that folder,
+     leave prerelease off, set as latest, and click Publish release.
+5. After publishing, send this download link to friends:
+   https://github.com/spinthariscope/everybodyisaking/releases/latest/download/KingLauncher.exe
+
+FRIENDS: Keep KingLauncher.exe. No Unreal Editor, GitHub account, compiler or
+publisher required. Open the launcher, let it install, and click Play solo or
+Host LAN. To join, enter the host's local IPv4 address and press Join LAN.
+Use the same home network and the same version. Allow the game through the
+firewall on private networks if prompted. The game uses UDP 7777.
+This does not provide an Internet lobby. Use Alt+F4 to close the game.
+The launcher is unsigned. Get it only from the project owner.
+
+UPDATES: Close the game, repeat Publish.cmd with your updated project and
+publish the next release. Existing players reopen KingLauncher.exe to update.
+A source commit or editor build alone does not publish a game. Each new
+version downloads the whole game ZIP. If an update check fails the installed
+build remains available. Previous build plays the last version solo.
+The launcher itself is replaced manually if the launcher changes.
+
+TROUBLESHOOTING
+- No Windows release yet: finish the first publication, then Check again.
+- Build error: see Package.log beside Publish.cmd. Do not post the log publicly.
+- Packaging output is in Releases, with a separate staging folder under
+  %LOCALAPPDATA%\GreenlandsPublisher. Remove old staging folders after testing.
+- Player files: %LOCALAPPDATA%\EverybodyIsAKingLauncher. Keep enough disk space
+  for a ZIP and two installed builds plus a temporary new build. Save files
+  inside an old build directory can be removed when that build is retired.
+- Missing runtime: the package requests Unreal prerequisites. On first start
+  Windows may ask to install them. Consult the host if the game fails to open.
+- Both the launcher and release ZIP are public. Never share credentials.
+  Control who can publish releases. The launcher trusts the repository owner.
