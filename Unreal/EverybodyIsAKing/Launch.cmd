@@ -2,7 +2,18 @@
 setlocal
 pushd "%~dp0"
 set "PROJECT=%CD%\EverybodyIsAKing.uproject"
+if not exist "EverybodyIsAKing.uproject" (echo Missing EverybodyIsAKing.uproject & goto incomplete)
+if not exist "Source\Crown\Crown.Build.cs" (echo Missing Source\Crown\Crown.Build.cs & goto incomplete)
+if not exist "Source\Crown\Crown.cpp" (echo Missing Source\Crown\Crown.cpp & goto incomplete)
+if not exist "Source\Crown\Green.cpp" (echo Missing Source\Crown\Green.cpp & goto incomplete)
+if not exist "Source\Crown\Green.h" (echo Missing Source\Crown\Green.h & goto incomplete)
+if not exist "Source\Crown\GreenHud.cpp" (echo Missing Source\Crown\GreenHud.cpp & goto incomplete)
+if not exist "Source\Crown\Realm.h" (echo Missing Source\Crown\Realm.h & goto incomplete)
+if not exist "Source\EverybodyIsAKing.Target.cs" (echo Missing Source\EverybodyIsAKing.Target.cs & goto incomplete)
+if not exist "Source\EverybodyIsAKingEditor.Target.cs" (echo Missing Source\EverybodyIsAKingEditor.Target.cs & goto incomplete)
 set "UE=%UE_5_9_ROOT%"
+if exist "%UE%\Engine\Build\BatchFiles\Build.bat" goto found
+set "UE=%USERPROFILE%\Documents\Unreal Engine 5\UE_5.9"
 if exist "%UE%\Engine\Build\BatchFiles\Build.bat" goto found
 for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.9" /v InstalledDirectory 2^>nul') do set "UE=%%B"
 if exist "%UE%\Engine\Build\BatchFiles\Build.bat" goto found
@@ -70,7 +81,10 @@ echo Build succeeded.
 goto wait
 :failed
 type "Saved\Build.txt"
-echo Build failed. See Saved\Build.txt. Check the C++ workload and Windows SDK.
+echo Build failed. See Saved\Build.txt for the first compiler or build rules error.
+goto wait
+:incomplete
+echo Extract the entire project ZIP to a fresh folder and run its Launch.cmd.
 goto wait
 :missing
 echo UnrealEditor.exe not found. Set UE_5_9_ROOT to the folder containing Engine.
