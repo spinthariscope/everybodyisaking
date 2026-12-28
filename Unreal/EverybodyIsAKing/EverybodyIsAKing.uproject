@@ -1,0 +1,7 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "Everybody Is a King | The Greenlands",
+  "Modules": [ { "Name": "Crown", "Type": "Runtime", "LoadingPhase": "Default" } ]
+}
