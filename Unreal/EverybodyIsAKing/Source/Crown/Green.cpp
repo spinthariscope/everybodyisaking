@@ -61,9 +61,9 @@ AGreenState::AGreenState()
     PrimaryActorTick.bStartWithTickEnabled = true;
     SetNetUpdateFrequency(20);
 }
-void AGreenState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &Out) const
+void AGreenState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AGreenState, Pieces);
     DOREPLIFETIME(AGreenState, Gates);
     DOREPLIFETIME(AGreenState, Posts);
@@ -141,9 +141,9 @@ ARoyalPawn::ARoyalPawn()
     SetReplicateMovement(false);
     PrimaryActorTick.bCanEverTick = true;
 }
-void ARoyalPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &Out) const
+void ARoyalPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(ARoyalPawn, Seat);
 }
 void ARoyalPawn::Drive_Implementation(float East, float North, bool Swing)

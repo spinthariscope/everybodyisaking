@@ -39,7 +39,7 @@ class AGreenState : public AGameStateBase
     UPROPERTY(Replicated) int32 StopIndex = -1;
     UPROPERTY(Replicated) bool bFreed = false;
     virtual void Tick(float Delta) override;
-    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &Out) const override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const override;
     const FGreenMark *FindMark(int32 Kind, int32 Seat) const;
 };
 
@@ -69,7 +69,7 @@ class ARoyalPawn : public APawn
     bool bStartedView = false;
     virtual void Tick(float Delta) override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo &View) override;
-    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &Out) const override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const override;
     UFUNCTION(Server, Unreliable) void Drive(float East, float North, bool Swing);
     UFUNCTION(Server, Reliable) void Command(int32 Action, float East, float North);
 };
